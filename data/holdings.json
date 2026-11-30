@@ -3,8 +3,8 @@
   "fund": "QQQ",
   "name": "Invesco QQQ Trust (Nasdaq-100 Index)",
   "legacyTicker": "QQQQ",
-  "asOf": "2026-11-27T21:16:45.620Z",
-  "source": "invesco",
+  "asOf": "2026-11-30T13:02:32.783Z",
+  "source": "invesco-cached",
   "count": 102,
   "totalWeight": 100.01,
   "holdings": [
@@ -226,7 +226,7 @@
       "price": 281.85,
       "changePct": 9.06,
       "yearHigh": 334.03,
-      "yearLow": 165.42
+      "yearLow": 166.53
     },
     {
       "ticker": "LIN",
@@ -306,7 +306,7 @@
       "price": 140.86,
       "changePct": 5.39,
       "yearHigh": 307.37,
-      "yearLow": 115.1
+      "yearLow": 115.12
     },
     {
       "ticker": "ADI",
@@ -316,7 +316,7 @@
       "price": 346,
       "changePct": 10.56,
       "yearHigh": 445.91,
-      "yearLow": 258.04
+      "yearLow": 262
     },
     {
       "ticker": "SHOP",
@@ -633,8 +633,8 @@
       "name": "ARM Holdings PLC",
       "sector": "Technology",
       "weight": 0.344,
-      "price": 171.55,
-      "changePct": 6.18,
+      "price": 171.57,
+      "changePct": 6.2,
       "yearHigh": 452.7,
       "yearLow": 100.02
     },
@@ -715,7 +715,7 @@
       "weight": 0.273,
       "price": 719.23,
       "changePct": 1,
-      "yearHigh": 757.24,
+      "yearHigh": 746.77,
       "yearLow": 500.61
     },
     {
@@ -896,7 +896,7 @@
       "price": 176.01,
       "changePct": 3.8,
       "yearHigh": 252.03,
-      "yearLow": 134.4
+      "yearLow": 136
     },
     {
       "ticker": "WDAY",
@@ -946,7 +946,7 @@
       "price": 60.37,
       "changePct": 7.11,
       "yearHigh": 105.91,
-      "yearLow": 52.37
+      "yearLow": 52.62
     },
     {
       "ticker": "CPRT",
