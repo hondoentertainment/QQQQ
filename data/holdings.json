@@ -3,7 +3,7 @@
   "fund": "QQQ",
   "name": "Invesco QQQ Trust (Nasdaq-100 Index)",
   "legacyTicker": "QQQQ",
-  "asOf": "2026-12-01T13:36:57.340Z",
+  "asOf": "2026-12-01T14:02:30.186Z",
   "source": "invesco",
   "count": 102,
   "totalWeight": 100.07,
@@ -454,7 +454,7 @@
       "sector": "Technology",
       "weight": 0.495,
       "price": 89.83,
-      "changePct": 22.04,
+      "changePct": 5.24,
       "yearHigh": 294.3,
       "yearLow": 23.46
     },
