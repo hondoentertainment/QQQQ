@@ -2,6 +2,16 @@
   "schemaVersion": 1,
   "events": [
     {
+      "date": "2026-12-11T13:02:16.888Z",
+      "added": [
+        {
+          "ticker": "EUR",
+          "name": "CASH &amp; EQUIVALENTS"
+        }
+      ],
+      "removed": []
+    },
+    {
       "date": "2026-10-12T13:24:28.603Z",
       "added": [
         {
