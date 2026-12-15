@@ -2,6 +2,21 @@
   "schemaVersion": 1,
   "events": [
     {
+      "date": "2026-12-15T14:02:43.211Z",
+      "added": [
+        {
+          "ticker": "NQH7",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        }
+      ],
+      "removed": [
+        {
+          "ticker": "NQZ6",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        }
+      ]
+    },
+    {
       "date": "2026-12-11T13:02:16.888Z",
       "added": [
         {
