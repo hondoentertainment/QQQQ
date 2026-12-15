@@ -3,7 +3,7 @@
   "fund": "QQQ",
   "name": "Invesco QQQ Trust (Nasdaq-100 Index)",
   "legacyTicker": "QQQQ",
-  "asOf": "2026-12-14T21:18:08.063Z",
+  "asOf": "2026-12-15T13:02:01.167Z",
   "source": "invesco",
   "count": 103,
   "totalWeight": 100,
@@ -246,7 +246,7 @@
       "price": 500.69,
       "changePct": -1.44,
       "yearHigh": 548.2,
-      "yearLow": 410
+      "yearLow": 414.9
     },
     {
       "ticker": "LRCX",
@@ -446,7 +446,7 @@
       "price": 409.43,
       "changePct": -2.82,
       "yearHigh": 435.5,
-      "yearLow": 302.17
+      "yearLow": 303.05
     },
     {
       "ticker": "REGN",
@@ -476,7 +476,7 @@
       "price": 227.18,
       "changePct": -4.83,
       "yearHigh": 280.8,
-      "yearLow": 28.66
+      "yearLow": 29.04
     },
     {
       "ticker": "CMCSA",
@@ -785,7 +785,7 @@
       "weight": 0.23,
       "price": 54.39,
       "changePct": -0.31,
-      "yearHigh": 62.82,
+      "yearHigh": 62.73,
       "yearLow": 38.46
     },
     {
