@@ -2,6 +2,53 @@
   "schemaVersion": 1,
   "events": [
     {
+      "date": "2026-12-22T13:02:11.374Z",
+      "added": [
+        {
+          "ticker": "ANT",
+          "name": "Anthropic PBC"
+        },
+        {
+          "ticker": "HLT",
+          "name": "Hilton Worldwide Holdings Inc"
+        },
+        {
+          "ticker": "GM",
+          "name": "General Motors Co"
+        },
+        {
+          "ticker": "KMB",
+          "name": "Kimberly-Clark Corp"
+        },
+        {
+          "ticker": "MDLN",
+          "name": "Medline Inc"
+        }
+      ],
+      "removed": [
+        {
+          "ticker": "ODFL",
+          "name": "Old Dominion Freight Line Inc"
+        },
+        {
+          "ticker": "MCHP",
+          "name": "Microchip Technology Inc"
+        },
+        {
+          "ticker": "DXCM",
+          "name": "Dexcom Inc"
+        },
+        {
+          "ticker": "CRWV",
+          "name": "CoreWeave Inc"
+        },
+        {
+          "ticker": "ALNY",
+          "name": "Alnylam Pharmaceuticals Inc"
+        }
+      ]
+    },
+    {
       "date": "2026-12-16T13:01:35.548Z",
       "added": [],
       "removed": [
