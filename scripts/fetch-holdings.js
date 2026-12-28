@@ -320,18 +320,24 @@ async function main() {
   // Record constituent additions / removals between live snapshots.
   const liveNow = source === 'invesco' || source === 'fmp'
     || source === 'slickcharts' || source === 'sec-nport';
-  const changes = (await readJson(CHANGES_FILE)) || { events: [] };
+  const storedChanges = await readJson(CHANGES_FILE);
+  const changes = storedChanges || { events: [] };
+  let changed = false;
   changes.events = cleanChangeEvents(changes.events);
   if (prev?.holdings?.length && LIVE_SOURCES.has(prev.source) && liveNow) {
     const { added, removed } = diffConstituents(prev.holdings, holdings);
     if (added.length || removed.length) {
       changes.events.unshift({ date: now.toISOString(), added, removed });
       changes.events = changes.events.slice(0, MAX_CHANGE_EVENTS);
+      changed = true;
       log(`recorded index change: +${added.length} / -${removed.length}`);
     }
   }
-  changes.schemaVersion = SCHEMA_VERSION;
-  await writeFile(CHANGES_FILE, JSON.stringify(changes, null, 2) + '\n');
+  // An unreadable log must not be replaced with an empty one.
+  if (storedChanges || changed) {
+    changes.schemaVersion = SCHEMA_VERSION;
+    await writeFile(CHANGES_FILE, JSON.stringify(changes, null, 2) + '\n');
+  }
 
   const holdingsDoc = {
     schemaVersion: SCHEMA_VERSION,

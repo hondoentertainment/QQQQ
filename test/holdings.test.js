@@ -372,3 +372,24 @@ test('cleanChangeEvents drops fund-operation rows and empty events', () => {
   ]);
   assert.deepEqual(out, [{ date: 'a', added: [], removed: [khc] }]);
 });
+
+test('parseFmpHoldings leaves out cash and futures', () => {
+  const out = parseFmpHoldings([
+    { asset: 'AAPL', name: 'Apple Inc', weightPercentage: 7.5 },
+    { asset: 'NQH7', name: 'CME E-Mini NASDAQ 100 Index Future', weightPercentage: 0.01 },
+    { asset: 'EUR', name: 'Cash & equivalents', weightPercentage: 0.01 },
+  ]);
+  assert.deepEqual(out.map((h) => h.ticker), ['AAPL']);
+});
+
+test('parseSecNportHoldings never maps a futures line to a company', () => {
+  const row = (name, pct) => `<invstOrSec><name>${name}</name><title>${name}</title>` +
+    `<pctVal>${pct}</pctVal><assetCat>EC</assetCat></invstOrSec>`;
+  const names = Array.from({ length: 80 }, (_, i) => `Company${i} Holdings`);
+  const map = new Map(names.map((n, i) => [n.toLowerCase(), `T${i}`]));
+  map.set('nasdaq', 'NDAQ');
+  const xml = names.map((n) => row(n, 1)).join('') + row('CME NASDAQ 100 Index Future', 0.1);
+  const { holdings, unmapped } = parseSecNportHoldings(xml, map);
+  assert.ok(!holdings.some((h) => h.ticker === 'NDAQ'));
+  assert.equal(unmapped.length, 0);
+});

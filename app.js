@@ -312,7 +312,10 @@ function renderTable() {
   }
 
   $('#historyHead').textContent = `${historyLabel()} weight`;
-  $('#mobileSort').value = `${state.sort.key}:${state.sort.dir}`;
+  // Links and column headers allow orders the phone menu doesn't list.
+  const order = $('#mobileSort');
+  order.value = `${state.sort.key}:${state.sort.dir}`;
+  if (order.selectedIndex < 0) order.value = 'custom';
   document.querySelectorAll('#holdingsTable thead th[data-sort]').forEach((th) => {
     th.classList.remove('sorted', 'desc');
     const active = th.dataset.sort === state.sort.key;
@@ -882,7 +885,7 @@ async function manualRefresh() {
     console.error('refresh failed', err);
     $('#srStatus').textContent = 'Refresh failed.';
     state.loadFailed = true;
-    renderStatus();
+    if (state.holdings) renderStatus();
   } finally {
     state.busy = false;
     state.countdown = REFRESH_SECONDS;

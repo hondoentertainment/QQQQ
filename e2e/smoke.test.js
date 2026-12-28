@@ -92,4 +92,21 @@ test('dashboard renders and is interactive', async (t) => {
       .filter((el) => el.getBoundingClientRect().right > innerWidth + 1).length);
     assert.equal(spill, 0);
   });
+
+  await t.test('names an order the phone menu does not list', async () => {
+    await page.goto(`http://127.0.0.1:${port}/?sort=price:asc`);
+    await page.waitForSelector('tr.row');
+    assert.equal(await page.locator('#mobileSort').inputValue(), 'custom');
+  });
+
+  await t.test('a failed first refresh raises no page error', async () => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.route('**/data/holdings.json*', (r) => r.abort());
+    await page.route('**/api/refresh', (r) => r.abort());
+    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.locator('#refreshBtn').click();
+    await page.waitForFunction(() => document.querySelector('#srStatus').textContent === 'Refresh failed.');
+    assert.deepEqual(errors, []);
+  });
 });
