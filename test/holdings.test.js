@@ -508,3 +508,18 @@ test('a generic security title falls through to the issuer name', () => {
   assert.equal(lookupTickerByName('Unrelated Holdings', map), null);
   assert.equal(lookupTickerByName('Apple Inc', map), 'AAPL');
 });
+
+test('parseSecNportHoldings ignores a class-only title in favour of the issuer', () => {
+  const names = Array.from({ length: 100 }, (_, i) => ({ ticker: `T${i}`, name: `Firm${i}x Inc` }));
+  const map = buildNameTickerMap([
+    { ticker: 'GOOGL', name: 'Alphabet Inc Class A' }, { ticker: 'GOOG', name: 'Alphabet Inc Class C' }, ...names,
+  ]);
+  const row = (name, title) =>
+    `<invstOrSec><name>${name}</name><title>${title}</title><pctVal>1</pctVal><assetCat>EC</assetCat></invstOrSec>`;
+  const xml = names.map((n) => row(n.name, 'Class A Common Stock')).join('') +
+    row('Alphabet Inc', 'Alphabet Inc Class C');
+  const { holdings } = parseSecNportHoldings(xml, map);
+  assert.equal(holdings.length, 101);
+  assert.equal(holdings[0].ticker, 'T0');
+  assert.equal(holdings.at(-1).ticker, 'GOOG');
+});

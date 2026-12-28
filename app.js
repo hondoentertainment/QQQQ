@@ -303,9 +303,15 @@ function renderDigest() {
 
 // Read once per page load: re-reading on every poll would hide the digest as
 // soon as this visit was recorded.
-function recordVisit() {
+function readLastVisit() {
   try {
     state.lastVisit = Date.parse(localStorage.getItem(LS_LAST_VISIT)) || null;
+  } catch { /* the digest just stays hidden */ }
+}
+
+// Called once data has loaded, so a failed visit doesn't use up the digest.
+function recordVisit() {
+  try {
     localStorage.setItem(LS_LAST_VISIT, new Date().toISOString());
   } catch { /* the digest just stays hidden */ }
 }
@@ -1586,7 +1592,7 @@ function registerServiceWorker() {
 /* ---------- boot ---------- */
 (async function init() {
   loadWatchlist();
-  recordVisit();
+  readLastVisit();
   wireEvents();
   wireChartTooltips();
   wireConnectivity();
@@ -1605,6 +1611,7 @@ function registerServiceWorker() {
     console.error(err);
     return;
   }
+  recordVisit();
   syncControlsFromState();
   startClock();
   pollQuotes();
