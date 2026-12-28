@@ -1,4 +1,146 @@
 {
   "schemaVersion": 1,
-  "events": []
+  "events": [
+    {
+      "date": "2026-12-22T13:02:11.374Z",
+      "added": [
+        {
+          "ticker": "ANT",
+          "name": "Anthropic PBC"
+        },
+        {
+          "ticker": "HLT",
+          "name": "Hilton Worldwide Holdings Inc"
+        },
+        {
+          "ticker": "GM",
+          "name": "General Motors Co"
+        },
+        {
+          "ticker": "KMB",
+          "name": "Kimberly-Clark Corp"
+        },
+        {
+          "ticker": "MDLN",
+          "name": "Medline Inc"
+        }
+      ],
+      "removed": [
+        {
+          "ticker": "ODFL",
+          "name": "Old Dominion Freight Line Inc"
+        },
+        {
+          "ticker": "MCHP",
+          "name": "Microchip Technology Inc"
+        },
+        {
+          "ticker": "DXCM",
+          "name": "Dexcom Inc"
+        },
+        {
+          "ticker": "CRWV",
+          "name": "CoreWeave Inc"
+        },
+        {
+          "ticker": "ALNY",
+          "name": "Alnylam Pharmaceuticals Inc"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-16T13:01:35.548Z",
+      "added": [],
+      "removed": [
+        {
+          "ticker": "EUR",
+          "name": "CASH &amp; EQUIVALENTS"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-15T14:02:43.211Z",
+      "added": [
+        {
+          "ticker": "NQH7",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        }
+      ],
+      "removed": [
+        {
+          "ticker": "NQZ6",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-11T13:02:16.888Z",
+      "added": [
+        {
+          "ticker": "EUR",
+          "name": "CASH &amp; EQUIVALENTS"
+        }
+      ],
+      "removed": []
+    },
+    {
+      "date": "2026-10-12T13:24:28.603Z",
+      "added": [
+        {
+          "ticker": "MRNA",
+          "name": "Moderna Inc"
+        }
+      ],
+      "removed": []
+    },
+    {
+      "date": "2026-10-08T13:08:53.197Z",
+      "added": [],
+      "removed": [
+        {
+          "ticker": "WBD",
+          "name": "Warner Bros Discovery Inc"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-15T16:03:13.598Z",
+      "added": [
+        {
+          "ticker": "NQZ6",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        }
+      ],
+      "removed": [
+        {
+          "ticker": "NQU6",
+          "name": "CME E-Mini NASDAQ 100 Index Future"
+        },
+        {
+          "ticker": "KHC",
+          "name": "Kraft Heinz Co/The"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-01T13:03:10.549Z",
+      "added": [],
+      "removed": [
+        {
+          "ticker": "FUTPLGCSH",
+          "name": "CASH COLLATERAL"
+        }
+      ]
+    },
+    {
+      "date": "2026-08-31T13:03:09.562Z",
+      "added": [
+        {
+          "ticker": "FUTPLGCSH",
+          "name": "CASH COLLATERAL"
+        }
+      ],
+      "removed": []
+    }
+  ]
 }

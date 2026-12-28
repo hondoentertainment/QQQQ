@@ -20,7 +20,7 @@ test('dashboard passes axe accessibility rules', async (t) => {
 
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${port}`);
-  await page.waitForSelector('table tbody tr', { timeout: 15000 });
+  await page.waitForSelector('tr.row', { timeout: 15000 });
   await page.addScriptTag({ url: AXE });
   const results = await page.evaluate(async () => {
     return axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa'] } });

@@ -52,9 +52,9 @@ These shape every change. Breaking one needs an explicit, recorded decision
   progressive enhancement — `app.js` silently no-ops when those endpoints are
   absent. Never make core rendering depend on a server.
 - **Committed data is the source of truth.** Every data source is best-effort.
-  The fetch script falls back Invesco -> FMP -> Slickcharts -> SEC N-PORT ->
-  last-good-data so the cron job stays green and the site keeps working off the
-  last snapshot. Preserve this.
+  The fetch script falls back Invesco -> Slickcharts -> FMP -> SEC N-PORT ->
+  last-good-data so the cron job
+  stays green and the site keeps working off the last snapshot. Preserve this.
 - **No build step / no framework.** Plain HTML/CSS/JS, no bundler, ES modules
   (`"type": "module"`).
 - **Informational, not advisory.** This is a data dashboard, never framed as
@@ -112,8 +112,12 @@ v2.0 per `ROADMAP.md`).
 - **`changes.json`** — `{ events: [{ date, added: [...], removed: [...] }] }`,
   newest first, capped at 50 events.
 
-The committed files ship a **sample dataset** (`source: "seed"`) so the
-dashboard works before the first real cron run.
+The project launched on a sample dataset. Only observed data belongs in these
+files now: `dropSampleMonths` / `dropSamplePrices` remove the sample values on
+each refresh, and `isFundOperation` keeps cash and futures lines out.
+
+- **`sector-overrides.json`** — `{ TICKER: sector }`, maintained by hand for new
+  index members that arrive without a sector.
 
 ## Testing conventions
 

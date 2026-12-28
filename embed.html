@@ -21,7 +21,7 @@
   <div class="embed-wrap">
     <div class="embed-head">
       <h1>QQQQ Top 10 Holdings</h1>
-      <a href="/" target="_blank" rel="noopener">Full dashboard &rarr;</a>
+      <a href="./" target="_blank" rel="noopener">Full dashboard &rarr;</a>
     </div>
     <table class="embed-table" id="embedTable">
       <thead>
@@ -38,6 +38,7 @@
     <p class="embed-foot" id="embedFoot">&mdash;</p>
   </div>
   <script type="module">
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
     const fmt = (n, d = 2) => Number.isFinite(n) ? (n >= 0 ? '+' : '') + n.toFixed(d) + '%' : '—';
     try {
       const res = await fetch('data/holdings.json?t=' + Date.now());
@@ -46,8 +47,8 @@
       document.getElementById('embedBody').innerHTML = top.map((h, i) => `
         <tr>
           <td class="num">${i + 1}</td>
-          <td><strong>${h.ticker}</strong></td>
-          <td>${h.name}</td>
+          <td><strong>${esc(h.ticker)}</strong></td>
+          <td>${esc(h.name)}</td>
           <td class="num">${h.weight.toFixed(2)}%</td>
           <td class="num">${fmt(h.changePct)}</td>
         </tr>`).join('');
