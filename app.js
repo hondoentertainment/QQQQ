@@ -1,10 +1,12 @@
 'use strict';
 
 const REFRESH_SECONDS = 60;
-const COLS = 9;
+const COLS = 10;
 
 const QUOTE_POLL_SECONDS = 20;
 const MOVERS_PER_SIDE = 5;
+// Smaller effects on the fund would display as 0.00 pp.
+const MIN_EFFECT = 0.005;
 
 // Up to six holdings overlay in the comparison chart, each in the next colour.
 const MAX_COMPARE = 6;
@@ -23,7 +25,7 @@ const KNOWN_SCHEMA = 1;
 
 // Sort keys accepted from the table headers and the shareable URL.
 const SORT_KEYS = new Set(
-  ['rank', 'ticker', 'name', 'sector', 'weight', 'price', 'changePct', 'mom']
+  ['rank', 'ticker', 'name', 'sector', 'weight', 'price', 'changePct', 'contrib', 'mom']
 );
 
 const state = {
@@ -41,6 +43,8 @@ const state = {
   busy: false,
   liveQuotes: null,
   livePricesAt: 0,
+  lastQuotes: null,
+  loadFailed: false,
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -98,6 +102,16 @@ function monthSeries(ticker) {
 function momDelta(ticker) {
   const s = monthSeries(ticker).filter((v) => v != null);
   return s.length >= 2 ? s[s.length - 1] - s[s.length - 2] : null;
+}
+
+// Percentage points a holding added to (or took from) the fund's day move.
+function contribution(h) {
+  return Number.isFinite(h.changePct) ? (h.weight * h.changePct) / 100 : null;
+}
+// "5-month": the history grows by a month at a time, so the label follows it.
+function historyLabel() {
+  const n = state.monthly ? state.monthly.months.length : 0;
+  return `${n}-month`;
 }
 
 /* ---------- SVG charts ---------- */
@@ -168,7 +182,8 @@ function visibleHoldings() {
   const mul = dir === 'asc' ? 1 : -1;
   rows = rows.slice().sort((a, b) => {
     let av, bv;
-    if (key === 'mom') { av = momDelta(a.ticker); bv = momDelta(b.ticker); }
+    if (key === 'contrib') { av = contribution(a); bv = contribution(b); }
+    else if (key === 'mom') { av = momDelta(a.ticker); bv = momDelta(b.ticker); }
     else if (key === 'rank') { av = a.rank; bv = b.rank; }
     else { av = a[key]; bv = b[key]; }
     if (av == null && bv == null) return 0;
@@ -185,10 +200,10 @@ function renderStatus() {
   const d = state.holdings;
   const badge = $('#sourceBadge');
   const map = {
-    invesco: ['LIVE · INVESCO', ''],
-    fmp: ['LIVE · FMP', ''],
-    slickcharts: ['LIVE · SLICKCHARTS', ''],
-    'sec-nport': ['LIVE · SEC N-PORT', ''],
+    invesco: ['INVESCO', ''],
+    fmp: ['FMP', ''],
+    slickcharts: ['SLICKCHARTS', ''],
+    'sec-nport': ['SEC N-PORT', ''],
     'invesco-cached': ['CACHED', 'cached'],
     'fmp-cached': ['CACHED', 'cached'],
     'slickcharts-cached': ['CACHED', 'cached'],
@@ -216,6 +231,9 @@ function renderStatus() {
   $('#dataHealth').innerHTML =
     `Data source: <strong>${escapeHtml(label)}</strong> &middot; ${d.count} holdings ` +
     `&middot; snapshot ${relTime(d.asOf)}` +
+    (state.loadFailed
+      ? ' &middot; <span class="down">last update failed &mdash; showing the previous data</span>'
+      : '') +
     (fresh.stale
       ? ' &middot; <span class="down">may be stale &mdash; the refresh job has not '
         + 'updated it recently</span>'
@@ -272,11 +290,11 @@ function renderTable() {
       const mom = momDelta(h.ticker);
       const open = state.open.has(h.ticker);
       const main = `
-        <tr class="row ${open ? 'open' : ''}" data-tk="${h.ticker}"
-          tabindex="0" role="button" aria-expanded="${open}"
-          aria-label="${h.ticker}, ${escapeHtml(h.name)}, weight ${h.weight.toFixed(2)} percent">
+        <tr class="row ${open ? 'open' : ''}" data-tk="${h.ticker}">
           <td class="num" data-label="Rank">${h.rank}</td>
-          <td class="tk" data-label="Ticker"><span class="caret">▸</span>${h.ticker}</td>
+          <td class="tk" data-label="Ticker"><button class="row-btn" type="button"
+            data-focus="row-${h.ticker}" aria-expanded="${open}"
+            aria-label="${h.ticker} details"><span class="caret" aria-hidden="true">▸</span>${h.ticker}</button></td>
           <td class="co-name" data-label="Company" title="${escapeHtml(h.name)}">${escapeHtml(h.name)}</td>
           <td class="sector-tag" data-label="Sector">${escapeHtml(h.sector)}</td>
           <td class="num weight-cell" data-label="Weight %">
@@ -285,14 +303,20 @@ function renderTable() {
           </td>
           <td class="num" data-label="Price">${fmtPrice(h.price)}</td>
           <td class="num ${classOf(h.changePct)}" data-label="Day %">${fmtSigned(h.changePct)}</td>
+          <td class="num ${classOf(contribution(h))}" data-label="Added to QQQ">${fmtSigned(contribution(h), 3, ' pp')}</td>
           <td class="num ${classOf(mom)}" data-label="MoM Δ">${fmtSigned(mom, 2, ' pp')}</td>
-          <td data-label="6-month allocation">${sparkline(monthSeries(h.ticker))}</td>
+          <td class="spark-cell" data-label="Weight history">${sparkline(monthSeries(h.ticker))}</td>
         </tr>`;
       return main + (open ? detailRow(h) : '');
     }).join('');
   }
 
-  document.querySelectorAll('#holdingsTable thead th').forEach((th) => {
+  $('#historyHead').textContent = `${historyLabel()} weight`;
+  // Links and column headers allow orders the phone menu doesn't list.
+  const order = $('#mobileSort');
+  order.value = `${state.sort.key}:${state.sort.dir}`;
+  if (order.selectedIndex < 0) order.value = 'custom';
+  document.querySelectorAll('#holdingsTable thead th[data-sort]').forEach((th) => {
     th.classList.remove('sorted', 'desc');
     const active = th.dataset.sort === state.sort.key;
     if (active) {
@@ -324,7 +348,7 @@ function detailRow(h) {
       <div class="d ${classOf(dlt)}">${dlt == null ? '&nbsp;' : fmtSigned(dlt, 2, ' pp')}</div>
     </div>`;
   }).join('');
-  const sixMo = first != null && last != null ? last - first : null;
+  const overall = first != null && last != null ? last - first : null;
   const range = Number.isFinite(h.yearLow) && Number.isFinite(h.yearHigh)
     ? `${fmtPrice(h.yearLow)} – ${fmtPrice(h.yearHigh)}`
     : '—';
@@ -338,14 +362,14 @@ function detailRow(h) {
   return `<tr class="detail"><td colspan="${COLS}">
     <div class="detail-inner">
       <div class="detail-chart">
-        <h4>${h.ticker} — monthly allocation in QQQQ</h4>
+        <h3>${h.ticker} — monthly allocation in QQQQ</h3>
         ${barChart(h.ticker)}
       </div>
       <div class="detail-stats">
-        <h4>${escapeHtml(h.name)} · ${escapeHtml(h.sector)}</h4>
+        <h3>${escapeHtml(h.name)} · ${escapeHtml(h.sector)}</h3>
         <p style="color:var(--muted);font-size:12px;margin-bottom:10px">
           Rank #${h.rank} · current weight <strong style="color:var(--text)">${h.weight.toFixed(3)}%</strong>
-          · 6-month change <span class="${classOf(sixMo)}">${fmtSigned(sixMo, 2, ' pp')}</span>
+          · change over ${present.length} month${present.length === 1 ? '' : 's'} <span class="${classOf(overall)}">${fmtSigned(overall, 2, ' pp')}</span>
           · price ${fmtPrice(h.price)} (<span class="${classOf(h.changePct)}">${fmtSigned(h.changePct)}</span>)
         </p>
         <div class="fund-stats">${fundStats}</div>
@@ -403,23 +427,44 @@ function renderMovers() {
   const gainers = ranked.filter((h) => h.changePct > 0).slice(0, MOVERS_PER_SIDE);
   const losers = ranked.filter((h) => h.changePct < 0).slice(-MOVERS_PER_SIDE).reverse();
 
-  const chip = (h) => `
+  // A small move in a large holding can matter more than a big one in a small
+  // holding, so the drivers rank by effect on the fund instead of by price move.
+  const byEffect = priced.slice().sort((a, b) => contribution(b) - contribution(a));
+  const lifted = byEffect.filter((h) => contribution(h) >= MIN_EFFECT).slice(0, MOVERS_PER_SIDE);
+  const dragged = byEffect.filter((h) => contribution(h) <= -MIN_EFFECT)
+    .slice(-MOVERS_PER_SIDE).reverse();
+
+  const price = {
+    id: 'price',
+    side: (h) => fmtPrice(h.price),
+    main: (h) => fmtSigned(h.changePct),
+  };
+  const effect = {
+    id: 'effect',
+    side: (h) => fmtSigned(h.changePct),
+    main: (h) => fmtSigned(contribution(h), 2, ' pp'),
+  };
+  const chip = (h, kind) => `
     <button class="mover" type="button" data-tk="${h.ticker}"
-      aria-label="${h.ticker}, ${escapeHtml(h.name)}, ${fmtSigned(h.changePct)} today">
+      data-focus="${kind.id}-${h.ticker}"
+      title="${escapeHtml(h.name)}">
       <span class="mv-tk">${h.ticker}</span>
-      <span class="mv-price">${fmtPrice(h.price)}</span>
-      <span class="mv-chg ${classOf(h.changePct)}">${fmtSigned(h.changePct)}</span>
+      <span class="mv-price">${kind.side(h)}</span>
+      <span class="mv-chg ${classOf(h.changePct)}">${kind.main(h)}</span>
     </button>`;
-  const col = (title, list) => `
+  const col = (title, list, kind) => `
     <div class="mv-col">
       <div class="mv-head">${title}</div>
       <div class="mv-list">${
-        list.length ? list.map(chip).join('') : '<span class="mv-none">No movers</span>'
+        list.length ? list.map((h) => chip(h, kind)).join('') : '<span class="mv-none">No movers</span>'
       }</div>
     </div>`;
 
   $('#movers').innerHTML =
-    col('&#9650; Top gainers', gainers) + col('&#9660; Top losers', losers);
+    col('&#9650; Lifted QQQ most', lifted, effect) +
+    col('&#9660; Dragged QQQ most', dragged, effect) +
+    col('&#9650; Top gainers', gainers, price) +
+    col('&#9660; Top losers', losers, price);
   panel.hidden = false;
 }
 
@@ -664,7 +709,37 @@ function perfChart(history) {
     role="img" aria-label="QQQ closing price over the tracked window">
     ${grid}<path d="${area}" fill="${color}" opacity="0.12"/>
     <path d="${line}" fill="none" stroke="${color}" stroke-width="2"
-      stroke-linejoin="round" stroke-linecap="round"/>${xlab}</svg>`;
+      stroke-linejoin="round" stroke-linecap="round"/>${xlab}
+    <g id="perfCursor" visibility="hidden">
+      <line y1="${padT}" y2="${padT + innerH}" stroke="var(--muted)" stroke-dasharray="3 3"/>
+      <circle r="4" fill="${color}"/>
+    </g></svg>`;
+}
+
+// Show the date and close nearest the pointer in the panel's note.
+function wirePerfHover(history) {
+  const svg = $('#perfChart svg');
+  const cursor = $('#perfCursor');
+  const points = [...svg.querySelectorAll('path')].pop()
+    .getAttribute('d').match(/[\d.]+,[\d.]+/g).map((p) => p.split(',').map(Number));
+  const summary = $('#perfNote').innerHTML;
+  svg.addEventListener('pointermove', (e) => {
+    const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x;
+    const share = (at - points[0][0]) / (points[points.length - 1][0] - points[0][0]);
+    const i = Math.min(points.length - 1, Math.max(0, Math.round(share * (points.length - 1))));
+    const [x, y] = points[i];
+    cursor.querySelector('line').setAttribute('x1', x);
+    cursor.querySelector('line').setAttribute('x2', x);
+    cursor.querySelector('circle').setAttribute('cx', x);
+    cursor.querySelector('circle').setAttribute('cy', y);
+    cursor.setAttribute('visibility', 'visible');
+    $('#perfNote').innerHTML =
+      `${escapeHtml(history[i].date)} &middot; <strong>${fmtPrice(history[i].close)}</strong>`;
+  });
+  svg.addEventListener('pointerleave', () => {
+    cursor.setAttribute('visibility', 'hidden');
+    $('#perfNote').innerHTML = summary;
+  });
 }
 
 function renderPerformance() {
@@ -686,9 +761,22 @@ function renderPerformance() {
     `QQQ <strong>${fmtPrice(last)}</strong> &middot; ` +
     `<span class="${classOf(ret)}">${fmtSigned(ret, 1)}</span> ` +
     `over ${hist.length} trading days (since ${hist[0].date})`;
+  wirePerfHover(hist);
 }
 
 function render() {
+  // Rendering replaces the markup, which would throw a keyboard user's place
+  // away on every poll. Put focus back on the same control afterwards.
+  const focused = document.activeElement?.dataset?.focus;
+  renderAll();
+  if (focused) restoreFocus(focused);
+}
+
+function restoreFocus(id) {
+  document.querySelector(`[data-focus="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+}
+
+function renderAll() {
   renderStatus();
   renderCards();
   renderChanges();
@@ -733,11 +821,30 @@ async function loadData() {
       cmpSel.appendChild(o);
     });
   }
+  // Newer polled quotes outrank the committed prices this just re-read.
+  if (state.liveQuotes) applyQuotes(h.holdings, state.lastQuotes);
   state.holdings = h;
+  state.loadFailed = false;
   state.monthly = m;
   state.changes = c;
   state.prices = p;
   render();
+}
+
+/** Copy quotes onto holdings; returns how many matched. */
+function applyQuotes(holdings, quotes) {
+  let n = 0;
+  for (const row of holdings) {
+    const q = quotes[row.ticker];
+    if (!q) continue;
+    row.price = q.price;
+    row.changePct = q.changePct;
+    for (const f of ['marketCap', 'pe', 'yearHigh', 'yearLow']) {
+      if (Number.isFinite(q[f])) row[f] = q[f];
+    }
+    n++;
+  }
+  return n;
 }
 
 // Near-real-time price polling. Works when self-hosted via `server.js`
@@ -750,19 +857,8 @@ async function pollQuotes() {
     const res = await fetch('/api/quotes', { cache: 'no-store' });
     if (!res.ok) throw new Error('no live quotes endpoint');
     const data = await res.json();
-    let n = 0;
-    for (const row of state.holdings.holdings) {
-      const q = data.quotes[row.ticker];
-      if (q) {
-        row.price = q.price;
-        row.changePct = q.changePct;
-        for (const f of ['marketCap', 'pe', 'yearHigh', 'yearLow']) {
-          if (Number.isFinite(q[f])) row[f] = q[f];
-        }
-        n++;
-      }
-    }
-    if (!n) throw new Error('empty quote set');
+    if (!applyQuotes(state.holdings.holdings, data.quotes)) throw new Error('empty quote set');
+    state.lastQuotes = data.quotes;
     state.liveQuotes = true;
     state.livePricesAt = Date.now();
     render();
@@ -788,6 +884,8 @@ async function manualRefresh() {
   } catch (err) {
     console.error('refresh failed', err);
     $('#srStatus').textContent = 'Refresh failed.';
+    state.loadFailed = true;
+    if (state.holdings) renderStatus();
   } finally {
     state.busy = false;
     state.countdown = REFRESH_SECONDS;
@@ -858,7 +956,7 @@ function focusHolding(tk) {
   }
   renderTable();
   syncUrl();
-  const row = document.querySelector(`tr.row[data-tk="${CSS.escape(tk)}"]`);
+  const row = document.querySelector(`[data-focus="row-${CSS.escape(tk)}"]`);
   if (row) {
     row.scrollIntoView({
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
@@ -919,6 +1017,7 @@ function toggleRow(tk) {
   if (state.open.has(tk)) state.open.delete(tk);
   else state.open.add(tk);
   renderTable();
+  restoreFocus(`row-${tk}`);
   syncUrl();
 }
 
@@ -932,13 +1031,13 @@ function exportCsv() {
   const rows = visibleHoldings();
   const months = state.monthly.months;
   const header = ['Rank', 'Ticker', 'Company', 'Sector', 'Weight %', 'Price',
-    'Day Change %', 'MoM Delta (pp)', 'Market Cap', 'P/E', '52W High', '52W Low',
+    'Day Change %', 'Added to QQQ (pp)', 'MoM Delta (pp)', 'Market Cap', 'P/E', '52W High', '52W Low',
     ...months.map((m) => 'Alloc ' + m)];
   const lines = [header];
   for (const h of rows) {
     const series = monthSeries(h.ticker);
     lines.push([h.rank, h.ticker, h.name, h.sector, h.weight, h.price,
-      h.changePct, momDelta(h.ticker),
+      h.changePct, contribution(h)?.toFixed(4), momDelta(h.ticker),
       h.marketCap ?? '', h.pe ?? '', h.yearHigh ?? '', h.yearLow ?? '',
       ...series]);
   }
@@ -954,24 +1053,23 @@ function exportCsv() {
 }
 
 function wireEvents() {
-  document.querySelectorAll('#holdingsTable thead th').forEach((th) => {
-    th.tabIndex = 0;
+  document.querySelectorAll('#holdingsTable thead th[data-sort]').forEach((th) => {
     th.setAttribute('aria-sort', 'none');
     th.addEventListener('click', () => sortBy(th.dataset.sort));
-    th.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(th.dataset.sort); }
-    });
+  });
+  // Phones hide the table header, so they sort from this menu instead.
+  $('#mobileSort').addEventListener('change', (e) => {
+    const [key, dir] = e.target.value.split(':');
+    if (!SORT_KEYS.has(key)) return;
+    state.sort = { key, dir };
+    renderTable();
+    syncUrl();
   });
 
   const body = $('#holdingsBody');
   body.addEventListener('click', (e) => {
     const row = e.target.closest('tr.row');
     if (row) toggleRow(row.dataset.tk);
-  });
-  body.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return;
-    const row = e.target.closest('tr.row');
-    if (row) { e.preventDefault(); toggleRow(row.dataset.tk); }
   });
 
   $('#search').addEventListener('input', (e) => {
@@ -1031,7 +1129,11 @@ function startClock() {
     state.countdown -= 1;
     if (state.countdown <= 0) {
       state.countdown = REFRESH_SECONDS;
-      loadData().catch((err) => console.error(err));
+      loadData().catch((err) => {
+        console.error(err);
+        state.loadFailed = true;
+        renderStatus();
+      });
     } else {
       renderStatus();
     }

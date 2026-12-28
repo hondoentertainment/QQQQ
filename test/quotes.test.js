@@ -51,6 +51,23 @@ test('fetchQuotes uses Yahoo when no API key is given', async () => {
   assert.equal(quotes.AAPL.price, 50);
 });
 
+test('Yahoo day change is measured against the prior session only', async () => {
+  let requested;
+  globalThis.fetch = async (url) => {
+    requested = String(url);
+    // Yahoo reports the close before the requested range, so two days would
+    // return 90 here and turn a 1% day into a 12% one.
+    const prev = requested.includes('range=1d') ? 100 : 90;
+    const body = yahooBody(101, prev);
+    body.chart.result[0].meta.regularMarketTime = 1782504000;
+    return { ok: true, json: async () => body };
+  };
+  const { quotes } = await fetchQuotes(['AAPL'], {});
+  assert.match(requested, /range=1d/);
+  assert.equal(quotes.AAPL.changePct, 1);
+  assert.equal(quotes.AAPL.time, 1782504000);
+});
+
 test('Yahoo path omits tickers with no usable price', async () => {
   globalThis.fetch = async () => ({
     ok: true,

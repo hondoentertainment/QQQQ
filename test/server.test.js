@@ -58,6 +58,17 @@ test('server', async (t) => {
     assert.equal(res.status, 404);
   });
 
+  await t.test('never serves dotfiles such as .env', async () => {
+    assert.equal((await request('/.gitignore')).status, 404);
+    assert.equal((await request('/.github/workflows/ci.yml')).status, 404);
+    assert.equal((await request('/%2egitignore')).status, 404);
+  });
+
+  await t.test('answers a malformed address with 400 and keeps running', async () => {
+    assert.equal((await request('/%E0')).status, 400);
+    assert.equal((await request('/')).status, 200);
+  });
+
   await t.test('does not serve files outside the web root', async () => {
     // URL normalization clamps `..` at the root, so an escape attempt
     // resolves to a non-existent path under ROOT rather than a system file.
