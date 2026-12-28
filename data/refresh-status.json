@@ -1,27 +1,20 @@
 {
   "schemaVersion": 1,
-  "runAt": "2026-05-22T20:02:44.646Z",
-  "holdingsSource": "sec-nport",
+  "runAt": "2026-12-28T20:31:10.403Z",
+  "holdingsSource": "invesco",
   "quoteSource": "yahoo",
-  "holdingsCount": 91,
-  "pricedCount": 91,
+  "holdingsCount": 101,
+  "pricedCount": 101,
+  "totalWeight": 99.85,
+  "unmappedCount": 0,
+  "unmappedSample": [],
   "quoteSuccessRate": 1,
   "fallback": false,
   "attempts": [
     {
       "source": "invesco",
-      "ok": false,
-      "error": "Invesco response is HTML, not CSV"
-    },
-    {
-      "source": "fmp",
-      "ok": false,
-      "error": "FMP HTTP stable=402 legacy=403"
-    },
-    {
-      "source": "sec-nport",
       "ok": true,
-      "count": 91
+      "count": 101
     }
   ]
 }

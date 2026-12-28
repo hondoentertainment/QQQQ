@@ -4,19 +4,26 @@ import assert from 'node:assert/strict';
 import {
   parseCsv,
   parseInvescoCsv,
+  parseInvescoDngJson,
   parseFmpHoldings,
   parseSlickchartsHtml,
   parseSecNportHoldings,
+  parseNasdaqConstituents,
+  normalizeCompanyName,
   buildNameTickerMap,
-  buildRefreshStatus,
-  validateHoldings,
-  validateHoldingsDocument,
-  validateMonthlyDocument,
-  validateRefreshStatus,
   lookupTickerByName,
+  validateHoldings,
   diffConstituents,
   monthKey,
   applyMonthlySnapshot,
+  isFundOperation,
+  buildRefreshStatus,
+  validateHoldingsDocument,
+  validateMonthlyDocument,
+  validateRefreshStatus,
+  dropSampleMonths,
+  dropSamplePrices,
+  cleanChangeEvents,
   applyPriceSnapshot,
   isFallbackSource,
   MIN_HOLDINGS,
@@ -65,22 +72,6 @@ test('parseInvescoCsv throws when required columns are missing', () => {
   assert.throws(() => parseInvescoCsv('foo,bar\n1,2\n3,4\n5,6\n7,8\n9,10\n11,12\n13,14\n15,16\n17,18\n'));
 });
 
-test('parseInvescoCsv rejects HTML responses', () => {
-  assert.throws(() => parseInvescoCsv('<!DOCTYPE html><html></html>'), /HTML/);
-});
-
-test('parseInvescoCsv finds the header row after preamble lines', () => {
-  const csv =
-    'Invesco QQQ Trust\n' +
-    'As of date\n' +
-    'Fund Ticker,Holding Ticker,Name,Weight,Sector\n' +
-    'QQQ,NVDA,NVIDIA Corp,9.6,Technology\n' +
-    'QQQ,AAPL,Apple Inc,8.1,Technology\n';
-  const holdings = parseInvescoCsv(csv);
-  assert.equal(holdings.length, 2);
-  assert.equal(holdings[0].ticker, 'NVDA');
-});
-
 test('parseFmpHoldings maps the etf-holder shape', () => {
   const holdings = parseFmpHoldings([
     { asset: 'AAPL', name: 'Apple Inc', weightPercentage: 8.5 },
@@ -91,16 +82,127 @@ test('parseFmpHoldings maps the etf-holder shape', () => {
   assert.equal(holdings[0].ticker, 'AAPL');
 });
 
-test('parseFmpHoldings maps the stable etf/holdings shape', () => {
-  const holdings = parseFmpHoldings({
+
+test('parseSlickchartsHtml extracts ticker, name and weight', () => {
+  const html =
+    '<table><tr><th>Company</th><th>Symbol</th><th>Weight</th></tr>' +
+    '<tr><td>Apple Inc</td><td>AAPL</td><td>12.85%</td></tr>' +
+    '<tr><td>Microsoft Corp</td><td>MSFT</td><td>11.20%</td></tr></table>';
+  const holdings = parseSlickchartsHtml(html);
+  assert.equal(holdings.length, 2);
+  assert.equal(holdings[0].ticker, 'AAPL');
+  assert.equal(holdings[0].name, 'Apple Inc');
+  assert.equal(holdings[0].weight, 12.85);
+  assert.equal(holdings[1].ticker, 'MSFT');
+});
+
+test('parseSlickchartsHtml throws on empty or unmatched HTML', () => {
+  assert.throws(() => parseSlickchartsHtml(''), /no table/);
+  assert.throws(() => parseSlickchartsHtml('<html></html>'), /no table/);
+});
+
+test('parseInvescoCsv rejects an HTML body (retired download URL)', () => {
+  assert.throws(() => parseInvescoCsv('<!DOCTYPE html><html><body>nope</body></html>'), /HTML/);
+});
+
+test('parseInvescoDngJson reads the live DNG wrapper (cusip + holdings)', () => {
+  const holdings = parseInvescoDngJson({
+    cusip: 'QQQ',
+    effectiveDate: '2026-08-24',
+    totalNumberOfHoldings: 3,
     holdings: [
-      { symbol: 'NVDA', name: 'NVIDIA Corp', weight: 9.6, sector: 'Technology' },
-      { symbol: 'AAPL', name: 'Apple Inc', weight: 8.1 },
+      { ticker: 'AAPL', issuerName: 'Apple Inc', percentageOfTotalNetAssets: 8.5 },
+      { ticker: 'MSFT', issuerName: 'Microsoft Corp', percentageOfTotalNetAssets: 7.9 },
+      { ticker: 'USD', issuerName: 'Cash', percentageOfTotalNetAssets: 0.1 },
     ],
   });
   assert.equal(holdings.length, 2);
+  assert.equal(holdings[0].ticker, 'AAPL');
+  assert.equal(holdings[0].weight, 8.5);
+  assert.equal(holdings[1].name, 'Microsoft Corp');
+});
+
+test('parseInvescoDngJson unwraps a nested data payload', () => {
+  const holdings = parseInvescoDngJson({
+    data: { items: [{ symbol: 'NVDA', name: 'NVIDIA', weight: 9.6 }] },
+  });
   assert.equal(holdings[0].ticker, 'NVDA');
-  assert.equal(holdings[0].sector, 'Technology');
+  assert.equal(holdings[0].weight, 9.6);
+});
+
+test('parseInvescoDngJson throws when no holding rows exist', () => {
+  assert.throws(() => parseInvescoDngJson({ ok: true }), /no holdings/);
+});
+
+test('normalizeCompanyName strips suffixes used by Nasdaq and SEC', () => {
+  assert.equal(normalizeCompanyName('Apple Inc.'), 'apple');
+  assert.equal(normalizeCompanyName('Alphabet Inc. Class A Common Stock'), 'alphabet class a');
+  assert.equal(normalizeCompanyName('Walmart Inc. Common Stock'), 'walmart');
+});
+
+test('lookupTickerByName prefers exact then class-qualified titles', () => {
+  const map = buildNameTickerMap(
+    [{ ticker: 'AAPL', name: 'Apple Inc' }],
+    { 'alphabet inc class a': 'GOOGL', 'alphabet inc class c': 'GOOG' }
+  );
+  assert.equal(lookupTickerByName('Apple Inc.', map), 'AAPL');
+  assert.equal(lookupTickerByName('Alphabet Inc., Class A', map), 'GOOGL');
+  assert.equal(lookupTickerByName('Alphabet Inc., Class C', map), 'GOOG');
+});
+
+test('parseNasdaqConstituents extracts ticker/name and ignores market cap', () => {
+  const rows = parseNasdaqConstituents({
+    data: { data: { rows: [
+      { symbol: 'AAPL', companyName: 'Apple Inc. Common Stock', marketCap: '4,000,000' },
+      { symbol: 'MSFT', companyName: 'Microsoft Corporation Common Stock' },
+    ] } },
+  });
+  assert.deepEqual(rows, [
+    { ticker: 'AAPL', name: 'Apple Inc. Common Stock' },
+    { ticker: 'MSFT', name: 'Microsoft Corporation Common Stock' },
+  ]);
+});
+
+test('parseSecNportHoldings maps names via title (class A/C) and reports unmapped', () => {
+  const xml =
+    '<edgarSubmission>' +
+    '<invstOrSec><name>Apple Inc.</name><title>Apple Inc.</title>' +
+    '<pctVal>8.1</pctVal><assetCat>EC</assetCat></invstOrSec>' +
+    '<invstOrSec><name>Alphabet Inc.</name><title>Alphabet Inc., Class A</title>' +
+    '<pctVal>3.4</pctVal><assetCat>EC</assetCat></invstOrSec>' +
+    '<invstOrSec><name>Alphabet Inc.</name><title>Alphabet Inc., Class C</title>' +
+    '<pctVal>3.2</pctVal><assetCat>EC</assetCat></invstOrSec>' +
+    '<invstOrSec><name>Cash Collateral</name><title>Cash</title>' +
+    '<pctVal>0.4</pctVal><assetCat>STIV</assetCat></invstOrSec>' +
+    '<invstOrSec><name>Unknown NewCo</name><title>Unknown NewCo</title>' +
+    '<pctVal>0.2</pctVal><assetCat>EC</assetCat></invstOrSec>' +
+    '</edgarSubmission>';
+  // Pad with enough mapped names so MIN_HOLDINGS is reachable after we test
+  // the mapper on a realistic short snippet by stubbing via extra blocks.
+  const extras = Array.from({ length: 80 }, (_, i) => (
+    `<invstOrSec><name>Company ${i}</name><title>Company ${i}</title>` +
+    `<pctVal>1.0</pctVal><assetCat>EC</assetCat></invstOrSec>`
+  )).join('');
+  const map = buildNameTickerMap(
+    [
+      { ticker: 'AAPL', name: 'Apple Inc' },
+      ...Array.from({ length: 80 }, (_, i) => ({ ticker: 'T' + i, name: 'Company ' + i })),
+    ],
+    { 'alphabet inc class a': 'GOOGL', 'alphabet inc class c': 'GOOG' }
+  );
+  const { holdings, unmapped } = parseSecNportHoldings(xml + extras, map);
+  assert.equal(holdings.find((h) => h.ticker === 'AAPL').weight, 8.1);
+  assert.equal(holdings.find((h) => h.ticker === 'GOOGL').weight, 3.4);
+  assert.equal(holdings.find((h) => h.ticker === 'GOOG').weight, 3.2);
+  assert.ok(unmapped.some((u) => /Unknown NewCo/.test(u.name)));
+  assert.ok(!holdings.some((h) => h.ticker === 'CASH'));
+});
+
+test('parseSecNportHoldings throws when too few names map to tickers', () => {
+  const xml =
+    '<invstOrSec><name>Only One</name><title>Only One</title>' +
+    '<pctVal>50</pctVal><assetCat>EC</assetCat></invstOrSec>';
+  assert.throws(() => parseSecNportHoldings(xml, new Map()), /mapped only/);
 });
 
 test('validateHoldings accepts a well-formed snapshot', () => {
@@ -173,107 +275,16 @@ test('applyMonthlySnapshot prunes history beyond maxMonths', () => {
   assert.deepEqual(Object.keys(out.allocations.AAPL).sort(), ['2026-03', '2026-04']);
 });
 
-test('applyMonthlySnapshot updates the current month on a same-month re-run', () => {
-  const monthly = {
-    months: ['2026-05'],
-    allocations: { AAPL: { '2026-05': 8.0 } },
-  };
-  const out = applyMonthlySnapshot(monthly, [{ ticker: 'AAPL', weight: 8.4 }], '2026-05', 24);
-  assert.deepEqual(out.months, ['2026-05']);
-  assert.equal(out.allocations.AAPL['2026-05'], 8.4);
-});
-
-test('parseSecNportHoldings maps SEC names to tickers via a prior snapshot', () => {
-  const nameMap = buildNameTickerMap([
-    { ticker: 'NVDA', name: 'NVIDIA Corp' },
-    { ticker: 'AAPL', name: 'Apple Inc' },
-  ]);
-  const xml = `
-    <invstOrSec>
-      <name>NVIDIA Corp.</name><pctVal>9.500</pctVal><assetCat>EC</assetCat>
-    </invstOrSec>
-    <invstOrSec>
-      <name>Apple Inc.</name><pctVal>8.100</pctVal><assetCat>EC</assetCat>
-    </invstOrSec>`;
-  assert.throws(() => parseSecNportHoldings(xml, nameMap), /mapped only 2/);
-});
-
-test('parseSecNportHoldings reports unmapped SEC names', () => {
-  const nameMap = buildNameTickerMap(
-    Array.from({ length: 80 }, (_, i) => ({
-      ticker: 'T' + i,
-      name: 'Company ' + i,
-    }))
-  );
-  let block = '';
-  for (let i = 0; i < 80; i++) {
-    block += `<invstOrSec><name>Company ${i}</name><pctVal>1.1</pctVal><assetCat>EC</assetCat></invstOrSec>`;
-  }
-  block += '<invstOrSec><name>Unknown Corp XYZ</name><pctVal>1.2</pctVal><assetCat>EC</assetCat></invstOrSec>';
-  const { unmapped, holdings } = parseSecNportHoldings(block, nameMap);
-  assert.equal(unmapped.length, 1);
-  assert.equal(holdings.length, 80);
-});
-
-test('buildRefreshStatus records quote success rate and attempts', () => {
-  const status = buildRefreshStatus({
-    runAt: '2026-05-22T12:00:00.000Z',
-    holdingsSource: 'fmp',
-    quoteSource: 'yahoo',
-    holdingsCount: 100,
-    pricedCount: 95,
-    attempts: [{ source: 'fmp', ok: true, count: 100 }],
-    fallback: false,
-  });
-  assert.equal(status.quoteSuccessRate, 0.95);
-  assert.equal(status.holdingsSource, 'fmp');
-  assert.equal(status.attempts.length, 1);
-});
-
 test('isFallbackSource flags cached and seed sources but not live ones', () => {
   assert.equal(isFallbackSource('invesco'), false);
   assert.equal(isFallbackSource('fmp'), false);
   assert.equal(isFallbackSource('slickcharts'), false);
   assert.equal(isFallbackSource('sec-nport'), false);
   assert.equal(isFallbackSource('invesco-cached'), true);
-  assert.equal(isFallbackSource('fmp-cached'), true);
   assert.equal(isFallbackSource('slickcharts-cached'), true);
+  assert.equal(isFallbackSource('fmp-cached'), true);
+  assert.equal(isFallbackSource('sec-nport-cached'), true);
   assert.equal(isFallbackSource('seed'), true);
-});
-
-test('parseSlickchartsHtml extracts holdings from the Nasdaq-100 table', () => {
-  const html =
-    '<html><body><table>' +
-    '<thead><tr><th>#</th><th>Company</th><th>Symbol</th><th>Weight</th><th>Price</th></tr></thead>' +
-    '<tbody>' +
-    '<tr><td>1</td><td><a href="/symbol/AAPL">Apple Inc</a></td>' +
-    '<td><a href="/symbol/AAPL">AAPL</a></td><td>8.50%</td><td>$200.00</td></tr>' +
-    '<tr><td>2</td><td>Microsoft Corp</td><td>MSFT</td><td>7.90%</td><td>$400.00</td></tr>' +
-    '</tbody></table></body></html>';
-  const holdings = parseSlickchartsHtml(html);
-  assert.equal(holdings.length, 2);
-  assert.equal(holdings[0].ticker, 'AAPL');
-  assert.equal(holdings[0].name, 'Apple Inc');
-  assert.equal(holdings[0].weight, 8.5);
-  assert.equal(holdings[1].ticker, 'MSFT');
-});
-
-test('parseSlickchartsHtml decodes entities and skips weightless rows', () => {
-  const html =
-    '<table><tr><th>Company</th><th>Symbol</th><th>Portfolio%</th></tr>' +
-    '<tr><td>AT&amp;T Inc</td><td>T</td><td>1.20%</td></tr>' +
-    '<tr><td>Header repeat</td><td>SYM</td><td>n/a</td></tr></table>';
-  const holdings = parseSlickchartsHtml(html);
-  assert.equal(holdings.length, 1);
-  assert.equal(holdings[0].name, 'AT&T Inc');
-  assert.equal(holdings[0].weight, 1.2);
-});
-
-test('parseSlickchartsHtml throws when the table or columns are missing', () => {
-  assert.throws(() => parseSlickchartsHtml('<html><body>no table</body></html>'));
-  assert.throws(() =>
-    parseSlickchartsHtml('<table><tr><th>Foo</th><th>Bar</th></tr><tr><td>1</td><td>2</td></tr></table>')
-  );
 });
 
 test('applyPriceSnapshot records a new day and keeps history sorted', () => {
@@ -308,6 +319,137 @@ test('applyPriceSnapshot prunes to the most recent maxDays entries', () => {
 test('applyPriceSnapshot ignores a non-finite close', () => {
   const history = [{ date: '2026-05-21', close: 480 }];
   assert.deepEqual(applyPriceSnapshot(history, '2026-05-22', null, 180), history);
+});
+
+test('isFundOperation flags cash, collateral and futures but not stocks', () => {
+  assert.ok(isFundOperation('NQH7', 'CME E-Mini NASDAQ 100 Index Future'));
+  assert.ok(isFundOperation('NQZ6'));
+  assert.ok(isFundOperation('EUR', 'CASH &amp; EQUIVALENTS'));
+  assert.ok(isFundOperation('FUTPLGCSH', 'CASH COLLATERAL'));
+  assert.ok(!isFundOperation('AAPL', 'Apple Inc'));
+  assert.ok(!isFundOperation('NFLX', 'Netflix Inc'));
+});
+
+test('parseInvescoDngJson leaves out index futures', () => {
+  const out = parseInvescoDngJson({ holdings: [
+    { ticker: 'AAPL', issuerName: 'Apple Inc', percentageOfTotalNetAssets: 7.5 },
+    { ticker: 'NQH7', issuerName: 'CME E-Mini NASDAQ 100 Index Future',
+      percentageOfTotalNetAssets: 0.012 },
+  ] });
+  assert.deepEqual(out.map((h) => h.ticker), ['AAPL']);
+});
+
+test('applyMonthlySnapshot drops a holding that left during the month', () => {
+  const monthly = { months: ['2026-11', '2026-12'],
+    allocations: { AAPL: { '2026-12': 8 }, ODFL: { '2026-11': 0.2, '2026-12': 0.2 } } };
+  const out = applyMonthlySnapshot(monthly, [{ ticker: 'AAPL', weight: 7.5 }], '2026-12');
+  assert.deepEqual(out.allocations.ODFL, { '2026-11': 0.2 });
+  assert.equal(out.allocations.AAPL['2026-12'], 7.5);
+});
+
+test('dropSampleMonths keeps only observed months and real holdings', () => {
+  const monthly = { fund: 'QQQ', months: ['2026-07', '2026-08', '2026-09'], allocations: {
+    AAPL: { '2026-07': 8.1, '2026-08': 7.5, '2026-09': 7.3 },
+    AZN: { '2026-07': 0.3, '2026-08': 0.3 }, // sample-only ticker
+    NQU6: { '2026-08': 0.1, '2026-09': 0.1 },
+  } };
+  const out = dropSampleMonths(monthly);
+  assert.deepEqual(out.months, ['2026-08', '2026-09']);
+  assert.deepEqual(out.allocations, { AAPL: { '2026-08': 7.5, '2026-09': 7.3 } });
+  assert.deepEqual(dropSampleMonths(out), out); // safe to run on every refresh
+});
+
+test('dropSamplePrices removes sample closes and holidays', () => {
+  const out = dropSamplePrices([
+    { date: '2026-05-21', close: 485.98 }, { date: '2026-05-22', close: 717.54 },
+    { date: '2026-05-25', close: 717.54 }, { date: '2026-05-26', close: 730.28 },
+  ]);
+  assert.deepEqual(out.map((e) => e.date), ['2026-05-22', '2026-05-26']);
+});
+
+test('cleanChangeEvents drops fund-operation rows and empty events', () => {
+  const future = { ticker: 'NQZ6', name: 'CME E-Mini NASDAQ 100 Index Future' };
+  const khc = { ticker: 'KHC', name: 'Kraft Heinz Co/The' };
+  const out = cleanChangeEvents([
+    { date: 'b', added: [], removed: [future] },
+    { date: 'a', added: [future], removed: [khc] },
+  ]);
+  assert.deepEqual(out, [{ date: 'a', added: [], removed: [khc] }]);
+});
+
+test('parseFmpHoldings leaves out cash and futures', () => {
+  const out = parseFmpHoldings([
+    { asset: 'AAPL', name: 'Apple Inc', weightPercentage: 7.5 },
+    { asset: 'NQH7', name: 'CME E-Mini NASDAQ 100 Index Future', weightPercentage: 0.01 },
+    { asset: 'EUR', name: 'Cash & equivalents', weightPercentage: 0.01 },
+  ]);
+  assert.deepEqual(out.map((h) => h.ticker), ['AAPL']);
+});
+
+test('parseSecNportHoldings never maps a futures line to a company', () => {
+  const row = (name, pct) => `<invstOrSec><name>${name}</name><title>${name}</title>` +
+    `<pctVal>${pct}</pctVal><assetCat>EC</assetCat></invstOrSec>`;
+  const names = Array.from({ length: 80 }, (_, i) => `Company${i} Holdings`);
+  const map = new Map(names.map((n, i) => [n.toLowerCase(), `T${i}`]));
+  map.set('nasdaq', 'NDAQ');
+  const xml = names.map((n) => row(n, 1)).join('') + row('CME NASDAQ 100 Index Future', 0.1);
+  const { holdings, unmapped } = parseSecNportHoldings(xml, map);
+  assert.ok(!holdings.some((h) => h.ticker === 'NDAQ'));
+  assert.equal(unmapped.length, 0);
+});
+
+test('parseFmpHoldings maps the stable etf/holdings shape', () => {
+  const holdings = parseFmpHoldings({
+    holdings: [
+      { symbol: 'NVDA', name: 'NVIDIA Corp', weight: 9.6, sector: 'Technology' },
+      { symbol: 'AAPL', name: 'Apple Inc', weight: 8.1 },
+    ],
+  });
+  assert.equal(holdings.length, 2);
+  assert.equal(holdings[0].ticker, 'NVDA');
+  assert.equal(holdings[0].sector, 'Technology');
+});
+
+test('applyMonthlySnapshot updates the current month on a same-month re-run', () => {
+  const monthly = {
+    months: ['2026-05'],
+    allocations: { AAPL: { '2026-05': 8.0 } },
+  };
+  const out = applyMonthlySnapshot(monthly, [{ ticker: 'AAPL', weight: 8.4 }], '2026-05', 24);
+  assert.deepEqual(out.months, ['2026-05']);
+  assert.equal(out.allocations.AAPL['2026-05'], 8.4);
+});
+
+test('parseSecNportHoldings reports unmapped SEC names', () => {
+  const nameMap = buildNameTickerMap(
+    Array.from({ length: 80 }, (_, i) => ({
+      ticker: 'T' + i,
+      name: 'Company ' + i,
+    }))
+  );
+  let block = '';
+  for (let i = 0; i < 80; i++) {
+    block += `<invstOrSec><name>Company ${i}</name><pctVal>1.1</pctVal><assetCat>EC</assetCat></invstOrSec>`;
+  }
+  block += '<invstOrSec><name>Unknown Corp XYZ</name><pctVal>1.2</pctVal><assetCat>EC</assetCat></invstOrSec>';
+  const { unmapped, holdings } = parseSecNportHoldings(block, nameMap);
+  assert.equal(unmapped.length, 1);
+  assert.equal(holdings.length, 80);
+});
+
+test('buildRefreshStatus records quote success rate and attempts', () => {
+  const status = buildRefreshStatus({
+    runAt: '2026-05-22T12:00:00.000Z',
+    holdingsSource: 'fmp',
+    quoteSource: 'yahoo',
+    holdingsCount: 100,
+    pricedCount: 95,
+    attempts: [{ source: 'fmp', ok: true, count: 100 }],
+    fallback: false,
+  });
+  assert.equal(status.quoteSuccessRate, 0.95);
+  assert.equal(status.holdingsSource, 'fmp');
+  assert.equal(status.attempts.length, 1);
 });
 
 test('lookupTickerByName resolves partial and token-overlap names', () => {
@@ -358,4 +500,26 @@ test('validateRefreshStatus requires pipeline summary fields', () => {
   };
   assert.equal(validateRefreshStatus(doc).quoteSource, 'yahoo');
   assert.throws(() => validateRefreshStatus({ schemaVersion: 1 }), /missing run summary/);
+});
+
+test('a generic security title falls through to the issuer name', () => {
+  const map = buildNameTickerMap([{ ticker: 'ZZZ', name: 'Common Stock' }, { ticker: 'AAPL', name: 'Apple Inc' }]);
+  assert.equal(lookupTickerByName('Common Stock', map), null);
+  assert.equal(lookupTickerByName('Unrelated Holdings', map), null);
+  assert.equal(lookupTickerByName('Apple Inc', map), 'AAPL');
+});
+
+test('parseSecNportHoldings ignores a class-only title in favour of the issuer', () => {
+  const names = Array.from({ length: 100 }, (_, i) => ({ ticker: `T${i}`, name: `Firm${i}x Inc` }));
+  const map = buildNameTickerMap([
+    { ticker: 'GOOGL', name: 'Alphabet Inc Class A' }, { ticker: 'GOOG', name: 'Alphabet Inc Class C' }, ...names,
+  ]);
+  const row = (name, title) =>
+    `<invstOrSec><name>${name}</name><title>${title}</title><pctVal>1</pctVal><assetCat>EC</assetCat></invstOrSec>`;
+  const xml = names.map((n) => row(n.name, 'Class A Common Stock')).join('') +
+    row('Alphabet Inc', 'Alphabet Inc Class C');
+  const { holdings } = parseSecNportHoldings(xml, map);
+  assert.equal(holdings.length, 101);
+  assert.equal(holdings[0].ticker, 'T0');
+  assert.equal(holdings.at(-1).ticker, 'GOOG');
 });

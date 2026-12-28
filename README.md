@@ -38,6 +38,10 @@ that keeps the data fresh.
   delayed quotes every 20s via the server.
 - **Stale-data indicator** — a header badge and a footer health line flag when
   the committed snapshot has not been refreshed recently.
+- **Watchlist** — star holdings and show only those; saved in your browser.
+- **Works offline** — a service worker keeps the last-seen page and data. The
+  network always wins when it is available.
+- **Embeddable** — `embed.html` is a small top-10 table for other pages.
 - **Shareable views** — the active filter, sort, expanded rows, and compared
   holdings are encoded in the URL; **Copy link** shares the exact view.
 - **CSV export** of the current (filtered/sorted) holdings with monthly history.
@@ -69,7 +73,7 @@ data/holdings.json                 Current holdings snapshot
 data/monthly-allocations.json      Per-ticker monthly allocation history
 data/changes.json                 Log of constituent additions/removals
 data/price-history.json            Daily QQQ closing prices (fund performance)
-data/refresh-status.json             Last refresh run summary (source, quote rate)
+data/refresh-status.json           Last refresh run summary (source, quote rate)
 vercel.json                        Vercel deploy config (static + function)
 .github/workflows/ci.yml           Lints and runs the test suite on every PR
 .github/workflows/refresh.yml      The recurring data-refresh cron job
@@ -101,8 +105,10 @@ npm run test:e2e               # browser smoke test (needs `npx playwright insta
 Data is refreshed by **`.github/workflows/refresh.yml`**, a scheduled GitHub
 Actions workflow. It runs `scripts/fetch-holdings.js`, which:
 
-1. Fetches QQQ holdings (ticker, name, sector, index weight) — from Invesco,
-   falling back to Financial Modeling Prep, then to the last good data.
+1. Fetches QQQ holdings (ticker, name, sector, index weight) — from Invesco
+   (current DNG API, then the legacy CSV), then Slickcharts, then Financial
+   Modeling Prep if `FMP_API_KEY` is set, then the latest SEC N-PORT filing,
+   then the last good data. Weights are never invented from market cap.
 2. Fetches a live quote for each component (FMP if a key is set, else Yahoo).
 3. Writes `data/holdings.json`, appends the current month's weights to
    `data/monthly-allocations.json`, and logs any constituent changes to
@@ -111,6 +117,10 @@ Actions workflow. It runs `scripts/fetch-holdings.js`, which:
 
 Schedule: every 30 minutes during US market hours, plus a post-close snapshot.
 Trigger it manually any time from the **Actions** tab ("Run workflow").
+
+GitHub only runs scheduled workflows from the **repository default branch**.
+Vercel publishes `main`, so `main` must be the default branch (**Settings →
+General → Default branch**) for refreshed data to reach the live site.
 
 If a data source is temporarily unreachable, the script falls back to the
 last good data so the job stays green and the site keeps working. When that
@@ -149,7 +159,9 @@ add it to the repo:
 The dashboard is fully static. **`.github/workflows/pages.yml`** publishes it
 to GitHub Pages on every push to `main` (including the cron's data commits).
 
-One-time setup: **Settings → Pages → Source = "GitHub Actions"**.
+One-time setup: **Settings → Pages → Source = "GitHub Actions"**, then add a
+repository variable `ENABLE_PAGES` = `true` (**Settings → Secrets and
+variables → Actions → Variables**). Without it the workflow skips itself.
 
 ### Vercel
 
@@ -169,11 +181,21 @@ dev-only and never shipped to the app; see [`SECURITY.md`](SECURITY.md).
 
 ## Data sources & notes
 
-- Holdings/weights: Invesco QQQ official holdings file, or Financial Modeling
-  Prep when `FMP_API_KEY` is set.
+- Holdings/weights: Invesco QQQ (DNG JSON or holdings CSV), Slickcharts
+  Nasdaq-100 table, Financial Modeling Prep when `FMP_API_KEY` is set, or the
+  latest SEC N-PORT filing. Last-good / seed is used only when every live
+  source fails.
 - Prices: Financial Modeling Prep (with key) or Yahoo Finance.
 - The committed `data/*.json` ships with a **sample dataset** (`source: "seed"`)
   so the dashboard works immediately; the first successful cron run replaces it
   with live data.
+
+- **Only observed data is kept.** Holdings went live on 2026-08-26 and QQQ prices
+  on 2026-05-22. Each refresh drops the earlier sample values from the history
+  files (`dropSampleMonths` / `dropSamplePrices` in `lib/holdings.js`).
+- Cash, collateral and index-futures lines in the fund file are left out: they
+  are not index constituents.
+- New index members often arrive without a sector. Add them to
+  `data/sector-overrides.json`.
 
 For informational purposes only — not investment advice.

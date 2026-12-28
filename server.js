@@ -59,7 +59,15 @@ async function getLiveQuotes() {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
+  let url, pathname;
+  try {
+    url = new URL(req.url, 'http://localhost');
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    // An unparsable address must not take the whole process down.
+    res.writeHead(400, { 'content-type': 'text/plain' });
+    return res.end('Bad request');
+  }
 
   if (url.pathname === '/api/quotes') {
     try {
@@ -82,14 +90,16 @@ const server = http.createServer(async (req, res) => {
     return res.end(JSON.stringify(result));
   }
 
-  let pathname = decodeURIComponent(url.pathname);
   if (pathname === '/' || pathname === '') pathname = '/index.html';
   const filePath = path.normalize(path.join(ROOT, pathname));
-  if (!filePath.startsWith(ROOT)) {
+  if (!filePath.startsWith(ROOT + path.sep)) {
     res.writeHead(403);
     return res.end('Forbidden');
   }
+  // Dotfiles include .env, which holds the FMP API key, and .git.
+  const hidden = path.relative(ROOT, filePath).split(path.sep).some((p) => p.startsWith('.'));
   try {
+    if (hidden) throw new Error('hidden file');
     const info = await stat(filePath);
     if (!info.isFile()) throw new Error('not a file');
   } catch {

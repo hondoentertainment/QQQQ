@@ -61,12 +61,22 @@
           <input type="checkbox" id="autoRefresh" checked />
           <span id="autoLabel">Auto-refresh</span>
         </label>
-        <button id="helpBtn" class="btn btn-ghost" title="Keyboard shortcuts">?</button>
+        <button id="helpBtn" class="btn btn-ghost" title="Keyboard shortcuts" aria-label="Keyboard shortcuts">?</button>
         <button id="themeBtn" class="btn btn-ghost">Light mode</button>
         <button id="refreshBtn" class="btn">Refresh now</button>
       </div>
     </header>
 
+    <nav class="jump" aria-label="Sections">
+      <a href="#holdings-main">Holdings</a>
+      <a href="#performance">Performance</a>
+      <a href="#concentration">Concentration</a>
+      <a href="#compare">Compare</a>
+      <a href="#sector-allocation">Sectors</a>
+      <a href="#change-log">Index changes</a>
+    </nav>
+
+    <main>
     <div class="status-banner" id="statusBanner" role="alert" hidden></div>
 
     <div class="digest-banner" id="digestBanner" hidden></div>
@@ -81,7 +91,7 @@
     <div class="changes-banner" id="changesBanner" hidden></div>
 
     <section class="panel movers-panel" id="moversPanel" hidden>
-      <div class="panel-head"><h2>Today&rsquo;s movers</h2></div>
+      <div class="panel-head"><h2>What moved QQQ, latest session</h2></div>
       <div class="movers" id="movers"></div>
     </section>
 
@@ -94,7 +104,19 @@
           <select id="sectorFilter" aria-label="Filter holdings by sector">
             <option value="">All sectors</option>
           </select>
-          <button id="watchBtn" class="btn btn-ghost" title="Show watchlist only">&#9734; Watchlist</button>
+          <button id="watchBtn" class="btn btn-ghost" aria-pressed="false" title="Show watchlist only">&#9734; Watchlist</button>
+          <select id="mobileSort" class="mobile-sort" aria-label="Sort holdings">
+            <option value="custom" hidden disabled>Custom order</option>
+            <option value="weight:desc">Largest weight</option>
+            <option value="weight:asc">Smallest weight</option>
+            <option value="changePct:desc">Biggest gain</option>
+            <option value="changePct:asc">Biggest loss</option>
+            <option value="contrib:desc">Lifted QQQ most</option>
+            <option value="contrib:asc">Dragged QQQ most</option>
+            <option value="mom:desc">Weight up most</option>
+            <option value="mom:asc">Weight down most</option>
+            <option value="ticker:asc">Ticker A to Z</option>
+          </select>
           <button id="shareBtn" class="btn btn-ghost"
             title="Copy a link to this filtered/sorted view">Copy link</button>
           <button id="exportBtn" class="btn btn-ghost">Export CSV</button>
@@ -104,26 +126,28 @@
         <table id="holdingsTable">
           <thead>
             <tr>
-              <th class="num" data-sort="rank">#</th>
-              <th data-sort="ticker">Ticker</th>
-              <th data-sort="name">Company</th>
-              <th data-sort="sector">Sector</th>
-              <th class="num" data-sort="weight">Weight %</th>
-              <th class="num" data-sort="price">Price</th>
-              <th class="num" data-sort="changePct">Day %</th>
-              <th class="num" data-sort="mom">MoM &Delta;</th>
-              <th>6-month allocation</th>
+              <th class="num" data-sort="rank"><button type="button" class="th-btn">#</button></th>
+              <th data-sort="ticker"><button type="button" class="th-btn">Ticker</button></th>
+              <th data-sort="name"><button type="button" class="th-btn">Company</button></th>
+              <th data-sort="sector"><button type="button" class="th-btn">Sector</button></th>
+              <th class="num" data-sort="weight"><button type="button" class="th-btn">Weight %</button></th>
+              <th class="num" data-sort="price"><button type="button" class="th-btn">Price</button></th>
+              <th class="num" data-sort="changePct"><button type="button" class="th-btn">Day %</button></th>
+              <th class="num" data-sort="contrib"><button type="button" class="th-btn"
+                title="Percentage points this holding added to QQQ's day move">Added to QQQ</button></th>
+              <th class="num" data-sort="mom"><button type="button" class="th-btn">MoM &Delta;</button></th>
+              <th id="historyHead">Weight history</th>
             </tr>
           </thead>
           <tbody id="holdingsBody">
-            <tr class="skeleton-row"><td colspan="9"><div class="sk-line"></div></td></tr>
+            <tr class="skeleton-row"><td colspan="10"><div class="sk-line"></div></td></tr>
           </tbody>
         </table>
       </div>
       <p class="table-foot" id="tableFoot">&mdash;</p>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="performance">
       <div class="panel-head">
         <h2>Fund performance</h2>
         <span class="panel-note" id="perfNote">&mdash;</span>
@@ -131,7 +155,7 @@
       <div id="perfChart" class="chartbox"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="concentration">
       <div class="panel-head">
         <h2>Fund concentration trend</h2>
         <span class="panel-note" id="concentrationNote">&mdash;</span>
@@ -139,7 +163,7 @@
       <div id="concentrationChart" class="concentration"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="compare">
       <div class="panel-head">
         <h2>Compare holdings</h2>
         <select id="compareAdd" class="panel-select"
@@ -177,12 +201,12 @@
       <div id="sectorTrendChart" class="chartbox"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="sector-allocation">
       <div class="panel-head"><h2>Sector allocation</h2></div>
       <div id="sectors" class="sectors"></div>
     </section>
 
-    <section class="panel">
+    <section class="panel" id="change-log">
       <div class="panel-head"><h2>Index change history</h2></div>
       <div id="changeHistory" class="change-history"></div>
     </section>
@@ -192,10 +216,11 @@
       <div class="methodology">
         <dl>
           <dt>Data sources</dt>
-          <dd>Holdings and index weights come from the official Invesco QQQ
-            holdings file, Financial Modeling Prep when configured, or the
-            latest SEC N-PORT filing as a third fallback. Quotes come from
-            Financial Modeling Prep or Yahoo Finance.</dd>
+          <dd>Holdings and index weights come from Invesco&rsquo;s QQQ file
+            (current product-page API, then the legacy CSV), Slickcharts, Financial
+            Modeling Prep, or the latest SEC N-PORT filing. Quotes come from
+            Financial Modeling Prep or Yahoo Finance. Weights are never derived
+            from market cap.</dd>
           <dt>Update cadence</dt>
           <dd>A scheduled job refreshes the data every 30 minutes during US
             market hours, plus a post-close snapshot. This page re-reads the
@@ -206,12 +231,18 @@
           <dt>Metric definitions</dt>
           <dd><strong>Weight</strong> — a holding&rsquo;s share of index weight.
             <strong>Day %</strong> — price change versus the prior close.
+            <strong>Added to QQQ</strong> — weight times day %, in percentage
+            points: roughly how much of the fund&rsquo;s move came from that holding.
             <strong>MoM &Delta;</strong> — change in index weight versus the
             prior month. <strong>Top-10 concentration</strong> — combined weight
             of the 10 largest holdings. <strong>Herfindahl index</strong> — the
             sum of squared percentage weights (higher means more concentrated).
             <strong>Fund performance</strong> — the QQQ closing price recorded
             once per refresh day.</dd>
+          <dt>History</dt>
+          <dd>Monthly weights start in August 2026 and fund prices on May 22, 2026,
+            when this site began recording live data. Cash and index futures the
+            fund holds are left out.</dd>
           <dt>Data freshness</dt>
           <dd>A &ldquo;data may be stale&rdquo; badge appears when the latest
             snapshot is more than 72 hours old.</dd>
@@ -226,13 +257,16 @@
       </div>
     </section>
 
+    </main>
+
     <footer class="footer">
       <p class="data-health" id="dataHealth">&mdash;</p>
       <p class="data-quality" id="dataQuality">&mdash;</p>
       <p class="provenance" id="provenance">&mdash;</p>
       <p>
         &ldquo;QQQQ&rdquo; is the legacy ticker for the Invesco QQQ Trust (now <strong>QQQ</strong>),
-        which tracks the Nasdaq-100. Holdings sourced from Invesco; prices from Yahoo Finance,
+        which tracks the Nasdaq-100. Holdings sourced from Invesco, Slickcharts,
+        or SEC filings; prices from Yahoo Finance,
         delayed up to 15 minutes. Data refreshes via a scheduled job &mdash;
         <span id="footerStatus">&mdash;</span>
       </p>
