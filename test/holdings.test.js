@@ -501,3 +501,10 @@ test('validateRefreshStatus requires pipeline summary fields', () => {
   assert.equal(validateRefreshStatus(doc).quoteSource, 'yahoo');
   assert.throws(() => validateRefreshStatus({ schemaVersion: 1 }), /missing run summary/);
 });
+
+test('a generic security title falls through to the issuer name', () => {
+  const map = buildNameTickerMap([{ ticker: 'ZZZ', name: 'Common Stock' }, { ticker: 'AAPL', name: 'Apple Inc' }]);
+  assert.equal(lookupTickerByName('Common Stock', map), null);
+  assert.equal(lookupTickerByName('Unrelated Holdings', map), null);
+  assert.equal(lookupTickerByName('Apple Inc', map), 'AAPL');
+});
