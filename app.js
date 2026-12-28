@@ -1060,6 +1060,7 @@ function wireEvents() {
   // Phones hide the table header, so they sort from this menu instead.
   $('#mobileSort').addEventListener('change', (e) => {
     const [key, dir] = e.target.value.split(':');
+    if (!SORT_KEYS.has(key)) return;
     state.sort = { key, dir };
     renderTable();
     syncUrl();

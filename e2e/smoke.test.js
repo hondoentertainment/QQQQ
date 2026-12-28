@@ -97,6 +97,10 @@ test('dashboard renders and is interactive', async (t) => {
     await page.goto(`http://127.0.0.1:${port}/?sort=price:asc`);
     await page.waitForSelector('tr.row');
     assert.equal(await page.locator('#mobileSort').inputValue(), 'custom');
+    // iOS can list hidden options, so picking the placeholder must do nothing.
+    await page.evaluate(() => document.querySelector('#mobileSort')
+      .dispatchEvent(new Event('change')));
+    assert.match(page.url(), /sort=price(:|%3A)asc/);
   });
 
   await t.test('a failed first refresh raises no page error', async () => {
