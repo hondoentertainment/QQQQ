@@ -23,6 +23,10 @@ import {
   applyMonthlySnapshot,
   applyPriceSnapshot,
   isFallbackSource,
+  isFundOperation,
+  dropSampleMonths,
+  dropSamplePrices,
+  cleanChangeEvents,
   buildNameTickerMap,
   normalizeCompanyName,
   SCHEMA_VERSION,
@@ -34,6 +38,7 @@ const MONTHLY_FILE = path.join(ROOT, 'data', 'monthly-allocations.json');
 const CHANGES_FILE = path.join(ROOT, 'data', 'changes.json');
 const PRICE_HISTORY_FILE = path.join(ROOT, 'data', 'price-history.json');
 const NAME_OVERRIDES_FILE = path.join(ROOT, 'data', 'name-overrides.json');
+const SECTOR_OVERRIDES_FILE = path.join(ROOT, 'data', 'sector-overrides.json');
 const MAX_MONTHS = 24;
 const MAX_CHANGE_EVENTS = 50;
 const MAX_PRICE_DAYS = 180;
@@ -195,6 +200,9 @@ async function main() {
   const now = new Date();
   const fmpKey = process.env.FMP_API_KEY || '';
   const prev = await readJson(HOLDINGS_FILE);
+  if (prev?.holdings) {
+    prev.holdings = prev.holdings.filter((h) => !isFundOperation(h.ticker, h.name));
+  }
 
   let holdings = null;
   let source = null;
@@ -277,6 +285,14 @@ async function main() {
     }
   }
 
+  // Sources rarely label new index members, so fill those from a maintained map.
+  const sectorOverrides = (await readJson(SECTOR_OVERRIDES_FILE)) || {};
+  for (const h of holdings) {
+    if (!h.sector || h.sector === 'Unclassified') {
+      h.sector = sectorOverrides[h.ticker] || 'Unclassified';
+    }
+  }
+
   log('fetching live quotes…');
   // Fetch QQQ itself alongside the components so the fund price-history can be
   // tracked from the same quote source.
@@ -304,25 +320,26 @@ async function main() {
   // Record constituent additions / removals between live snapshots.
   const liveNow = source === 'invesco' || source === 'fmp'
     || source === 'slickcharts' || source === 'sec-nport';
+  const changes = (await readJson(CHANGES_FILE)) || { events: [] };
+  changes.events = cleanChangeEvents(changes.events);
   if (prev?.holdings?.length && LIVE_SOURCES.has(prev.source) && liveNow) {
     const { added, removed } = diffConstituents(prev.holdings, holdings);
     if (added.length || removed.length) {
-      const changes = (await readJson(CHANGES_FILE)) || { events: [] };
-      changes.events = Array.isArray(changes.events) ? changes.events : [];
       changes.events.unshift({ date: now.toISOString(), added, removed });
       changes.events = changes.events.slice(0, MAX_CHANGE_EVENTS);
-      changes.schemaVersion = SCHEMA_VERSION;
-      await writeFile(CHANGES_FILE, JSON.stringify(changes, null, 2) + '\n');
       log(`recorded index change: +${added.length} / -${removed.length}`);
     }
   }
+  changes.schemaVersion = SCHEMA_VERSION;
+  await writeFile(CHANGES_FILE, JSON.stringify(changes, null, 2) + '\n');
 
   const holdingsDoc = {
     schemaVersion: SCHEMA_VERSION,
     fund: 'QQQ',
     name: 'Invesco QQQ Trust (Nasdaq-100 Index)',
     legacyTicker: 'QQQQ',
-    asOf: now.toISOString(),
+    // Reused weights keep their original time, so the stale badge can fire.
+    asOf: liveNow ? now.toISOString() : prev?.asOf || now.toISOString(),
     source,
     count: holdings.length,
     totalWeight: +holdings.reduce((s, h) => s + h.weight, 0).toFixed(2),
@@ -333,18 +350,26 @@ async function main() {
 
   const mk = monthKey(now);
   const monthly = await readJson(MONTHLY_FILE);
-  const updated = applyMonthlySnapshot(monthly, holdings, mk, MAX_MONTHS);
+  // Weights that are not live must not be recorded as this month's observation.
+  const base = dropSampleMonths(monthly);
+  const updated = liveNow || !base?.months?.length
+    ? applyMonthlySnapshot(base, holdings, mk, MAX_MONTHS)
+    : base;
   updated.schemaVersion = SCHEMA_VERSION;
   updated.updatedAt = now.toISOString();
   await writeFile(MONTHLY_FILE, JSON.stringify(updated, null, 2) + '\n');
   log('wrote', path.relative(ROOT, MONTHLY_FILE), `(${mk} snapshot)`);
 
-  // Append today's QQQ close to the fund price history (idempotent per day).
+  // Append the latest QQQ close to the fund price history (idempotent per day).
   const qqq = quotes.QQQ;
   if (qqq && Number.isFinite(qqq.price)) {
     const prevHistory = await readJson(PRICE_HISTORY_FILE);
+    // File the price under the day it traded, not the day this job ran, so a
+    // holiday or pre-open run doesn't add a trading day that never happened.
+    const traded = Number.isFinite(qqq.time) ? new Date(qqq.time * 1000) : now;
     const history = applyPriceSnapshot(
-      prevHistory?.history, now.toISOString().slice(0, 10), qqq.price, MAX_PRICE_DAYS
+      dropSamplePrices(prevHistory?.history), traded.toISOString().slice(0, 10),
+      qqq.price, MAX_PRICE_DAYS
     );
     const priceDoc = {
       schemaVersion: SCHEMA_VERSION,

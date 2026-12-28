@@ -155,7 +155,9 @@ add it to the repo:
 The dashboard is fully static. **`.github/workflows/pages.yml`** publishes it
 to GitHub Pages on every push to `main` (including the cron's data commits).
 
-One-time setup: **Settings → Pages → Source = "GitHub Actions"**.
+One-time setup: **Settings → Pages → Source = "GitHub Actions"**, then add a
+repository variable `ENABLE_PAGES` = `true` (**Settings → Secrets and
+variables → Actions → Variables**). Without it the workflow skips itself.
 
 ### Vercel
 
@@ -183,5 +185,13 @@ dev-only and never shipped to the app; see [`SECURITY.md`](SECURITY.md).
 - The committed `data/*.json` ships with a **sample dataset** (`source: "seed"`)
   so the dashboard works immediately; the first successful cron run replaces it
   with live data.
+
+- **Only observed data is kept.** Holdings went live on 2026-08-26 and QQQ prices
+  on 2026-05-22. Each refresh drops the earlier sample values from the history
+  files (`dropSampleMonths` / `dropSamplePrices` in `lib/holdings.js`).
+- Cash, collateral and index-futures lines in the fund file are left out: they
+  are not index constituents.
+- New index members often arrive without a sector. Add them to
+  `data/sector-overrides.json`.
 
 For informational purposes only — not investment advice.

@@ -112,8 +112,12 @@ v2.0 per `ROADMAP.md`).
 - **`changes.json`** — `{ events: [{ date, added: [...], removed: [...] }] }`,
   newest first, capped at 50 events.
 
-The committed files ship a **sample dataset** (`source: "seed"`) so the
-dashboard works before the first real cron run.
+The project launched on a sample dataset. Only observed data belongs in these
+files now: `dropSampleMonths` / `dropSamplePrices` remove the sample values on
+each refresh, and `isFundOperation` keeps cash and futures lines out.
+
+- **`sector-overrides.json`** — `{ TICKER: sector }`, maintained by hand for new
+  index members that arrive without a sector.
 
 ## Testing conventions
 

@@ -16,6 +16,10 @@ import {
   diffConstituents,
   monthKey,
   applyMonthlySnapshot,
+  isFundOperation,
+  dropSampleMonths,
+  dropSamplePrices,
+  cleanChangeEvents,
   applyPriceSnapshot,
   isFallbackSource,
   MIN_HOLDINGS,
@@ -311,4 +315,60 @@ test('applyPriceSnapshot prunes to the most recent maxDays entries', () => {
 test('applyPriceSnapshot ignores a non-finite close', () => {
   const history = [{ date: '2026-05-21', close: 480 }];
   assert.deepEqual(applyPriceSnapshot(history, '2026-05-22', null, 180), history);
+});
+
+test('isFundOperation flags cash, collateral and futures but not stocks', () => {
+  assert.ok(isFundOperation('NQH7', 'CME E-Mini NASDAQ 100 Index Future'));
+  assert.ok(isFundOperation('NQZ6'));
+  assert.ok(isFundOperation('EUR', 'CASH &amp; EQUIVALENTS'));
+  assert.ok(isFundOperation('FUTPLGCSH', 'CASH COLLATERAL'));
+  assert.ok(!isFundOperation('AAPL', 'Apple Inc'));
+  assert.ok(!isFundOperation('NFLX', 'Netflix Inc'));
+});
+
+test('parseInvescoDngJson leaves out index futures', () => {
+  const out = parseInvescoDngJson({ holdings: [
+    { ticker: 'AAPL', issuerName: 'Apple Inc', percentageOfTotalNetAssets: 7.5 },
+    { ticker: 'NQH7', issuerName: 'CME E-Mini NASDAQ 100 Index Future',
+      percentageOfTotalNetAssets: 0.012 },
+  ] });
+  assert.deepEqual(out.map((h) => h.ticker), ['AAPL']);
+});
+
+test('applyMonthlySnapshot drops a holding that left during the month', () => {
+  const monthly = { months: ['2026-11', '2026-12'],
+    allocations: { AAPL: { '2026-12': 8 }, ODFL: { '2026-11': 0.2, '2026-12': 0.2 } } };
+  const out = applyMonthlySnapshot(monthly, [{ ticker: 'AAPL', weight: 7.5 }], '2026-12');
+  assert.deepEqual(out.allocations.ODFL, { '2026-11': 0.2 });
+  assert.equal(out.allocations.AAPL['2026-12'], 7.5);
+});
+
+test('dropSampleMonths keeps only observed months and real holdings', () => {
+  const monthly = { fund: 'QQQ', months: ['2026-07', '2026-08', '2026-09'], allocations: {
+    AAPL: { '2026-07': 8.1, '2026-08': 7.5, '2026-09': 7.3 },
+    AZN: { '2026-07': 0.3, '2026-08': 0.3 }, // sample-only ticker
+    NQU6: { '2026-08': 0.1, '2026-09': 0.1 },
+  } };
+  const out = dropSampleMonths(monthly);
+  assert.deepEqual(out.months, ['2026-08', '2026-09']);
+  assert.deepEqual(out.allocations, { AAPL: { '2026-08': 7.5, '2026-09': 7.3 } });
+  assert.deepEqual(dropSampleMonths(out), out); // safe to run on every refresh
+});
+
+test('dropSamplePrices removes sample closes and holidays', () => {
+  const out = dropSamplePrices([
+    { date: '2026-05-21', close: 485.98 }, { date: '2026-05-22', close: 717.54 },
+    { date: '2026-05-25', close: 717.54 }, { date: '2026-05-26', close: 730.28 },
+  ]);
+  assert.deepEqual(out.map((e) => e.date), ['2026-05-22', '2026-05-26']);
+});
+
+test('cleanChangeEvents drops fund-operation rows and empty events', () => {
+  const future = { ticker: 'NQZ6', name: 'CME E-Mini NASDAQ 100 Index Future' };
+  const khc = { ticker: 'KHC', name: 'Kraft Heinz Co/The' };
+  const out = cleanChangeEvents([
+    { date: 'b', added: [], removed: [future] },
+    { date: 'a', added: [future], removed: [khc] },
+  ]);
+  assert.deepEqual(out, [{ date: 'a', added: [], removed: [khc] }]);
 });
