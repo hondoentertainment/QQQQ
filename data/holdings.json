@@ -3,7 +3,7 @@
   "fund": "QQQ",
   "name": "Invesco QQQ Trust (Nasdaq-100 Index)",
   "legacyTicker": "QQQQ",
-  "asOf": "2026-12-29T21:16:32.860Z",
+  "asOf": "2026-12-30T13:02:19.230Z",
   "source": "invesco",
   "count": 101,
   "totalWeight": 99.84,
@@ -95,7 +95,7 @@
       "weight": 3.427,
       "price": 384.24,
       "changePct": -0.41,
-      "yearHigh": 463.12,
+      "yearHigh": 458.34,
       "yearLow": 297.38
     },
     {
@@ -155,7 +155,7 @@
       "weight": 2.265,
       "price": 134.95,
       "changePct": 2.08,
-      "yearHigh": 135.27,
+      "yearHigh": 135.28,
       "yearLow": 72.8
     },
     {
@@ -196,7 +196,7 @@
       "price": 57.5,
       "changePct": -1.61,
       "yearHigh": 142.35,
-      "yearLow": 36.82
+      "yearLow": 36.87
     },
     {
       "ticker": "TXN",
@@ -355,7 +355,7 @@
       "weight": 0.653,
       "price": 493.94,
       "changePct": -1.03,
-      "yearHigh": 699.73,
+      "yearHigh": 698.79,
       "yearLow": 225.19
     },
     {
@@ -565,7 +565,7 @@
       "weight": 0.351,
       "price": 205.01,
       "changePct": -1.08,
-      "yearHigh": 355.27,
+      "yearHigh": 352.88,
       "yearLow": 190.12
     },
     {
@@ -645,7 +645,7 @@
       "weight": 0.321,
       "price": 277.85,
       "changePct": -0.74,
-      "yearHigh": 674.27,
+      "yearHigh": 669.8,
       "yearLow": 252.84
     },
     {
@@ -875,7 +875,7 @@
       "weight": 0.196,
       "price": 220.18,
       "changePct": 1.52,
-      "yearHigh": 301.66,
+      "yearHigh": 299.07,
       "yearLow": 185.5
     },
     {
@@ -905,7 +905,7 @@
       "weight": 0.171,
       "price": 102.17,
       "changePct": -0.03,
-      "yearHigh": 133.2,
+      "yearHigh": 132.71,
       "yearLow": 76.28
     },
     {
