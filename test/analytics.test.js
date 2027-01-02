@@ -8,6 +8,7 @@ import {
   parseAmount,
   portfolioExposure,
   amountInDollars,
+  fundChangeSinceSnapshot,
 } from '../lib/analytics.js';
 
 test('holdingContributionBps computes weight times day change', () => {
@@ -56,7 +57,7 @@ test('portfolioExposure adds direct holdings to the share held through the fund'
   assert.ok(Math.abs(by['Apple Inc'].pct - 100 / 3) < 1e-9);
   assert.equal(by.KO.inFund, false);
   assert.equal(x.overlap, 400, 'KO is not in the fund');
-  assert.deepEqual(x.unpriced, ['KO']);
+  assert.deepEqual(x.noDayChange, ['KO']);
   // $500 of Apple after a 25% rise was $400 the day before.
   assert.ok(Math.abs(x.dayMove - 100) < 1e-9);
 });
@@ -80,4 +81,14 @@ test('amountInDollars values shares at the current price', () => {
   assert.equal(amountInDollars({ amount: 3, unit: 'shares' }, 100), 300);
   assert.equal(amountInDollars({ amount: 3, unit: 'shares' }, null), null);
   assert.equal(amountInDollars(null, 100), null);
+});
+
+test('fundChangeSinceSnapshot weighs price moves and skips unpriced holdings', () => {
+  const move = fundChangeSinceSnapshot([
+    { weight: 30, snapshotPrice: 100, price: 110 },
+    { weight: 10, snapshotPrice: 50, price: 50 },
+    { weight: 60, snapshotPrice: null, price: 20 },
+  ]);
+  assert.ok(Math.abs(move - 1.075) < 1e-9);
+  assert.equal(fundChangeSinceSnapshot([]), 1);
 });

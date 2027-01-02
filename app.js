@@ -5,6 +5,7 @@ import {
   concentrationAlert,
   parseAmount,
   amountInDollars,
+  fundChangeSinceSnapshot,
   portfolioExposure,
 } from './lib/analytics.js';
 
@@ -667,10 +668,11 @@ function syncFundInputs() {
   $('#expFundUnit').value = fund?.unit || 'usd';
 }
 
-// The quotes cover the fund's holdings only, so QQQ itself is valued at the
-// latest close in the price history.
+// The quotes cover the fund's holdings but not QQQ itself, so move its last
+// recorded price, saved together with the holdings, by what they have done since.
 function fundPrice() {
-  return state.prices?.history?.at(-1)?.close ?? null;
+  const close = state.prices?.history?.at(-1)?.close;
+  return close > 0 ? close * fundChangeSinceSnapshot(state.holdings.holdings) : null;
 }
 function stockPrice(ticker) {
   return state.holdings.holdings.find((h) => h.ticker === ticker)?.price ?? null;
@@ -812,8 +814,13 @@ function renderExposure() {
     .map(([tk, entry]) => [tk, amountInDollars(entry, stockPrice(tk)), entry])
     .sort((a, b) => b[1] - a[1]);
   const positions = Object.fromEntries(held.filter(([, v]) => v != null));
-  const empty = !fund && !Object.keys(positions).length;
-  $('#expClear').hidden = empty && !held.length;
+  const empty = !state.portfolio.fund && !held.length;
+  const noPrice = held.filter(([, v]) => v == null).map(([tk]) => tk);
+  if (state.portfolio.fund && !fund) noPrice.unshift('QQQ');
+  const leftOut = noPrice.length
+    ? `Left out because there is no price for the shares right now: ${noPrice.join(', ')}.` : '';
+  $('#expFields').disabled = false;
+  $('#expClear').hidden = empty;
   $('#expPositions').innerHTML = held.map(([tk, v, entry]) => {
     const value = v == null ? 'no price' : fmtDollars(v);
     const text = entry.unit === 'shares'
@@ -829,17 +836,21 @@ function renderExposure() {
       <button type="button" class="btn btn-ghost" id="expExample" data-focus="exp-example">Show an example</button></p>`;
     return;
   }
+  if (!fund && !Object.keys(positions).length) {
+    $('#expResult').innerHTML = `<p class="exp-empty">${escapeHtml(leftOut)}</p>`;
+    return;
+  }
   const x = portfolioExposure(state.holdings.holdings, fund, positions);
   const rows = x.companies.slice(0, EXPOSURE_ROWS);
   const others = x.companies.slice(EXPOSURE_ROWS);
   const max = rows[0].total;
-  const notes = [];
+  const notes = leftOut ? [leftOut] : [];
   if (others.length) {
     notes.push(`The other ${others.length} ${others.length === 1 ? 'company makes' : 'companies make'} up ${
       others.reduce((s, c) => s + c.pct, 0).toFixed(1)}%.`);
   }
-  if (x.unpriced.length && x.dayMove != null) {
-    notes.push(`Latest session leaves out ${x.unpriced.join(', ')}, which this page has no price for.`);
+  if (x.noDayChange.length && x.dayMove != null) {
+    notes.push(`Latest session leaves out ${x.noDayChange.join(', ')}, which this page has no daily change for.`);
   }
   $('#expResult').innerHTML = `${exposureSummary(x)}
     <div class="line-legend">
@@ -1390,7 +1401,7 @@ async function loadData() {
       `(${KNOWN_SCHEMA}); some fields may not render.`
     );
   }
-  h.holdings.forEach((row, i) => { row.rank = i + 1; });
+  h.holdings.forEach((row, i) => { row.rank = i + 1; row.snapshotPrice = row.price; });
   // populate the sector filter and compare picker once
   if (!state.holdings) {
     const sectors = [...new Set(h.holdings.map((x) => x.sector))].sort();

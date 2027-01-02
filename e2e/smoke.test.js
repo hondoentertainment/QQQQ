@@ -212,6 +212,14 @@ test('dashboard renders and is interactive', async (t) => {
     assert.equal(await page.locator('#expPositions .cmp-chip').count(), 1);
     await page.locator('#expClear').click();
     assert.ok(await page.locator('#expExample').isVisible());
+
+    // Saved shares that can't be valued are named, not silently dropped.
+    await page.evaluate(() => localStorage.setItem('qqqq-portfolio', JSON.stringify(
+      { fund: null, positions: { ZZZZ: { amount: 5, unit: 'shares' } } })));
+    await page.reload();
+    await page.waitForSelector('tr.row');
+    assert.match(await page.locator('#expResult').textContent(), /no price.*ZZZZ/);
+    await page.locator('#expClear').click();
     assert.equal(await page.evaluate(() => localStorage.getItem('qqqq-portfolio')), null);
   });
 
@@ -224,6 +232,7 @@ test('dashboard renders and is interactive', async (t) => {
     await page.route('**/data/holdings.json*', (r) => r.abort());
     await page.route('**/api/refresh', (r) => r.abort());
     await page.goto(`http://127.0.0.1:${port}/`);
+    assert.ok(await page.locator('#expFund').isDisabled(), 'nothing to calculate with yet');
     await page.locator('#refreshBtn').click();
     await page.waitForFunction(() => document.querySelector('#srStatus').textContent === 'Refresh failed.');
     assert.deepEqual(errors, []);

@@ -102,7 +102,8 @@
         <span class="panel-note">Amounts stay in this browser</span>
       </div>
       <div class="exposure">
-        <form id="expForm" class="exp-form" novalidate>
+        <form id="expForm" novalidate>
+          <fieldset id="expFields" class="exp-form" disabled>
           <div class="exp-field"><label for="expFund">QQQ you hold</label>
             <div class="exp-amount"><input id="expFund" inputmode="decimal" autocomplete="off"
               placeholder="10,000" aria-describedby="expError" />
@@ -117,6 +118,7 @@
             <select id="expUnit" aria-label="Stock amount is in"><option value="usd">$</option><option value="shares">shares</option></select></div></div>
           <button class="btn" type="submit">Add stock</button>
           <button class="btn btn-ghost" type="button" id="expClear" hidden>Clear all</button>
+          </fieldset>
         </form>
         <p class="exp-error" id="expError" role="alert"></p>
         <div class="cmp-chips" id="expPositions"></div>
@@ -270,8 +272,8 @@
             once per refresh day.</dd>
           <dt>Your real exposure</dt>
           <dd>Your QQQ amount times each holding&rsquo;s weight, plus the stocks
-            you enter. Share counts follow the current price; QQQ shares use the
-            latest recorded close. Share classes of one company are combined. The amounts
+            you enter. Share counts follow the current price; the QQQ price is
+            estimated from its holdings between refreshes. Share classes of one company are combined. The amounts
             are saved in this browser only and are never sent anywhere.</dd>
           <dt>History</dt>
           <dd>Monthly weights start in August 2026 and fund prices on May 22, 2026,
