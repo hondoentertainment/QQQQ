@@ -178,6 +178,43 @@ test('dashboard renders and is interactive', async (t) => {
     await page.context().setOffline(false);
   });
 
+  await t.test('combines QQQ with stocks held directly, in this browser only', async () => {
+    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.waitForSelector('tr.row');
+    const requests = [];
+    page.on('request', (r) => requests.push(r.url() + (r.postData() || '')));
+    await page.locator('#expFund').fill('$10,000');
+    await page.locator('#expTicker').fill('aapl');
+    await page.locator('#expAmount').fill('43210');
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('.exp-lead').textContent(), /Apple.*\$43,210 held directly plus \$\d+ inside QQQ/s);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'expTicker');
+    assert.doesNotMatch(page.url() + requests.join(), /43210|10000/);
+
+    // Shares are valued at the current price, so they need one.
+    await page.locator('#expUnit').selectOption('shares');
+    await page.locator('#expTicker').fill('KO');
+    await page.locator('#expAmount').fill('10');
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('#expError').textContent(), /no price for KO/);
+    await page.locator('#expTicker').fill('MSFT');
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('#expPositions').textContent(), /MSFT 10 shares, \$\d/);
+
+    await page.locator('#expTicker').fill('<b>');
+    await page.locator('#expAmount').fill('5');
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('#expError').textContent(), /ticker/);
+
+    await page.reload();
+    await page.waitForSelector('.exp-lead');
+    await page.locator('#expPositions .cmp-chip').first().click();
+    assert.equal(await page.locator('#expPositions .cmp-chip').count(), 1);
+    await page.locator('#expClear').click();
+    assert.ok(await page.locator('#expExample').isVisible());
+    assert.equal(await page.evaluate(() => localStorage.getItem('qqqq-portfolio')), null);
+  });
+
   await t.test('a failed first refresh raises no page error', async () => {
     // Without the service worker, whose saved copy would stand in for the network.
     const context = await browser.newContext({ serviceWorkers: 'block' });
