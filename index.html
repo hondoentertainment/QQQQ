@@ -68,6 +68,7 @@
     </header>
 
     <nav class="jump" aria-label="Sections">
+      <a href="#exposure">Your exposure</a>
       <a href="#holdings-main">Holdings</a>
       <a href="#performance">Performance</a>
       <a href="#concentration">Concentration</a>
@@ -93,6 +94,36 @@
     <section class="panel movers-panel" id="moversPanel" hidden>
       <div class="panel-head"><h2>What moved QQQ, latest session</h2></div>
       <div class="movers" id="movers"></div>
+    </section>
+
+    <section class="panel" id="exposure">
+      <div class="panel-head">
+        <h2>Your real exposure</h2>
+        <span class="panel-note">Amounts stay in this browser</span>
+      </div>
+      <div class="exposure">
+        <form id="expForm" novalidate>
+          <fieldset id="expFields" class="exp-form" disabled>
+          <div class="exp-field"><label for="expFund">QQQ you hold</label>
+            <div class="exp-amount"><input id="expFund" inputmode="decimal" autocomplete="off"
+              placeholder="10,000" aria-describedby="expError" />
+            <select id="expFundUnit" aria-label="QQQ amount is in"><option value="usd">$</option><option value="shares">shares</option></select></div></div>
+          <div class="exp-field"><label for="expTicker">Stock you also hold</label>
+            <input id="expTicker" list="expTickers" autocomplete="off" autocapitalize="characters"
+              placeholder="AAPL" maxlength="10" aria-describedby="expError" /></div>
+          <datalist id="expTickers"></datalist>
+          <div class="exp-field"><label for="expAmount">How much</label>
+            <div class="exp-amount"><input id="expAmount" inputmode="decimal" autocomplete="off"
+              placeholder="5,000" aria-describedby="expError" />
+            <select id="expUnit" aria-label="Stock amount is in"><option value="usd">$</option><option value="shares">shares</option></select></div></div>
+          <button class="btn" type="submit">Add stock</button>
+          <button class="btn btn-ghost" type="button" id="expClear" hidden>Clear all</button>
+          </fieldset>
+        </form>
+        <p class="exp-error" id="expError" role="alert"></p>
+        <div class="cmp-chips" id="expPositions"></div>
+        <div id="expResult"></div>
+      </div>
     </section>
 
     <section class="panel" id="holdings-main" tabindex="-1">
@@ -239,6 +270,11 @@
             sum of squared percentage weights (higher means more concentrated).
             <strong>Fund performance</strong> — the QQQ closing price recorded
             once per refresh day.</dd>
+          <dt>Your real exposure</dt>
+          <dd>Your QQQ amount times each holding&rsquo;s weight, plus the stocks
+            you enter. Share counts follow the current price; the QQQ price is
+            estimated from its holdings between refreshes. Share classes of one company are combined. The amounts
+            are saved in this browser only and are never sent anywhere.</dd>
           <dt>History</dt>
           <dd>Monthly weights start in August 2026 and fund prices on May 22, 2026,
             when this site began recording live data. Cash and index futures the

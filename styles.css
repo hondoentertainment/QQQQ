@@ -336,6 +336,44 @@ tr.detail td { padding: 0; border-bottom: 1px solid var(--line); background: var
 }
 :root[data-theme="light"] .stale-badge { background: #fbe0e2; }
 
+/* ---- your exposure ---- */
+.exposure { padding: 14px 16px; }
+.exp-form { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.exp-field { display: grid; gap: 4px; flex: 1 1 170px; max-width: 240px; }
+.exp-form label { font-size: 12px; color: var(--muted); }
+.exp-amount { display: flex; gap: 4px; }
+.exp-amount select { flex: none; }
+.exp-form input, .exp-form select {
+  background: var(--panel-2); border: 1px solid var(--line); color: var(--text);
+  padding: 8px 10px; border-radius: 7px; font: inherit; font-size: 14px; min-width: 0;
+}
+.exp-form input { width: 100%; }
+.exp-form :is(input, select):focus { border-color: var(--accent); }
+.exp-form [aria-invalid="true"] { border-color: var(--down); }
+.exp-error { color: var(--down); font-size: 12.5px; margin: 8px 0 0; }
+.exp-error:empty { display: none; }
+.exposure .cmp-chips { margin-top: 12px; }
+.exp-empty { color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 70ch; margin-top: 14px; }
+.exp-empty .btn { display: block; margin-top: 10px; }
+.exp-lead { font-size: 15px; line-height: 1.5; margin: 14px 0 12px; }
+.exp-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.exp-row { display: grid; grid-template-columns: 220px 1fr 130px; gap: 12px; align-items: center; padding: 5px 0; font-size: 12.5px; }
+.exp-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exp-row .nm span, .exp-row .pct { color: var(--muted); }
+.exp-row .nm span { margin-left: 4px; }
+.exp-row .pct strong { color: var(--text); }
+.exp-row .track { display: flex; gap: 2px; background: var(--panel-2); border-radius: 5px; height: 14px; overflow: hidden; }
+.exp-direct { background: var(--accent); }
+.exp-fund { background: var(--blue); }
+.exp-row .pct { text-align: right; font-variant-numeric: tabular-nums; position: relative; }
+.exp-note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+@media (max-width: 680px) {
+  .exp-field { max-width: none; flex-basis: 100%; }
+  .exp-form :is(input, select) { font-size: 16px; } /* smaller text makes iOS zoom in */
+  .exp-row { grid-template-columns: 1fr auto; gap: 3px 12px; }
+  .exp-row .track { grid-row: 2; grid-column: 1 / -1; height: 8px; }
+}
+
 /* ---- compare holdings ---- */
 .panel-select {
   background: var(--panel-2); border: 1px solid var(--line); color: var(--text);

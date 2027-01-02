@@ -13,6 +13,9 @@ See [`README.md`](README.md) for the project overview.
 - **Ops**: hourly production health workflow, post-merge smoke test, axe a11y e2e.
 - **`lib/analytics.js`** shared pure helpers (contributions, quality warnings, provenance).
 
+- **Your real exposure**: look-through of a QQQ holding plus directly held stocks,
+  computed and stored in the browser only.
+
 ## Now / Next / Later
 
 | Horizon | Focus |

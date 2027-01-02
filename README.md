@@ -13,6 +13,9 @@ that keeps the data fresh.
 
 - **All components in one table** — ticker, company, sector, index weight,
   live price, and day move, sortable and filterable.
+- **Your real exposure** — enter the QQQ and stocks you hold to see how much of
+  each company you own in total, directly and through the fund. Amounts stay in
+  your browser.
 - **Monthly allocation history** — every holding has a 6-month allocation
   sparkline; click a row for a full bar chart and month-by-month deltas.
 - **Index change tracking** — additions/removals between refreshes are

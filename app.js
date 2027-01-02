@@ -3,6 +3,10 @@ import {
   sourceProvenance,
   dataQualityWarnings,
   concentrationAlert,
+  parseAmount,
+  amountInDollars,
+  fundChangeSinceSnapshot,
+  portfolioExposure,
 } from './lib/analytics.js';
 
 const REFRESH_SECONDS = 60;
@@ -12,6 +16,10 @@ const QUOTE_POLL_SECONDS = 20;
 const MOVERS_PER_SIDE = 5;
 // Smaller effects on the fund would display as 0.00 pp.
 const MIN_EFFECT = 0.005;
+
+const EXPOSURE_ROWS = 10;
+const MAX_POSITIONS = 50;
+const TICKER_RE = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 // Up to six holdings overlay in the comparison chart, each in the next colour.
 const MAX_COMPARE = 6;
@@ -33,6 +41,7 @@ const SORT_KEYS = new Set(
   ['rank', 'ticker', 'name', 'sector', 'weight', 'price', 'changePct', 'contrib', 'mom']
 );
 
+const LS_PORTFOLIO = 'qqqq-portfolio';
 const LS_WATCH = 'qqqq-watchlist';
 const LS_LAST_VISIT = 'qqqq-last-visit';
 
@@ -47,6 +56,7 @@ const state = {
   lastVisit: null,
   watchlist: new Set(),
   watchOnly: false,
+  portfolio: { fund: null, positions: {} },
   sort: { key: 'weight', dir: 'desc' },
   search: '',
   sector: '',
@@ -633,6 +643,224 @@ function renderMovers() {
   panel.hidden = false;
 }
 
+/* ---------- your exposure ---------- */
+// Amounts never leave the browser: they are kept in localStorage only, and are
+// left out of the shareable URL on purpose.
+function loadPortfolio() {
+  const read = (v) => {
+    const amount = parseAmount(v?.amount);
+    return amount ? { amount, unit: v.unit === 'shares' ? 'shares' : 'usd' } : null;
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(LS_PORTFOLIO));
+    state.portfolio.fund = read(saved?.fund);
+    for (const [tk, v] of Object.entries(saved?.positions || {}).slice(0, MAX_POSITIONS)) {
+      const entry = read(v);
+      if (TICKER_RE.test(tk) && entry) state.portfolio.positions[tk] = entry;
+    }
+  } catch { /* start empty */ }
+  syncFundInputs();
+}
+
+function syncFundInputs() {
+  const { fund } = state.portfolio;
+  $('#expFund').value = fund ? fund.amount.toLocaleString('en-US', { maximumFractionDigits: 6 }) : '';
+  $('#expFundUnit').value = fund?.unit || 'usd';
+}
+
+// The quotes cover the fund's holdings but not QQQ itself, so move its last
+// recorded price, saved together with the holdings, by what they have done since.
+function fundPrice() {
+  const close = state.prices?.history?.at(-1)?.close;
+  return close > 0 ? close * fundChangeSinceSnapshot(state.holdings.holdings) : null;
+}
+function stockPrice(ticker) {
+  return state.holdings.holdings.find((h) => h.ticker === ticker)?.price ?? null;
+}
+
+function savePortfolio() {
+  try {
+    const { fund, positions } = state.portfolio;
+    if (fund || Object.keys(positions).length) {
+      localStorage.setItem(LS_PORTFOLIO, JSON.stringify(state.portfolio));
+    } else localStorage.removeItem(LS_PORTFOLIO);
+  } catch { /* amounts just won't persist */ }
+}
+
+function fmtDollars(n) {
+  return '$' + Math.round(n).toLocaleString('en-US');
+}
+
+function expError(message, field) {
+  $('#expError').textContent = message;
+  for (const id of ['#expFund', '#expTicker', '#expAmount', '#expUnit']) {
+    $(id).setAttribute('aria-invalid', String(id === field));
+  }
+  if (field) $(field).focus();
+}
+
+function setFundAmount() {
+  const text = $('#expFund').value.trim();
+  const amount = parseAmount(text);
+  if (text && !amount) {
+    expError('Enter your QQQ holding as a number, such as 10,000.');
+    $('#expFund').setAttribute('aria-invalid', 'true');
+    return;
+  }
+  const entry = amount ? { amount, unit: $('#expFundUnit').value } : null;
+  if (entry && amountInDollars(entry, fundPrice()) == null) {
+    expError('There is no QQQ price to value shares with. Enter dollars instead.');
+    return;
+  }
+  expError('');
+  state.portfolio.fund = entry;
+  savePortfolio();
+  renderExposure();
+}
+
+function addPosition() {
+  const ticker = $('#expTicker').value.trim().toUpperCase();
+  const amount = parseAmount($('#expAmount').value);
+  if (ticker === 'QQQ' || ticker === 'QQQQ') {
+    expError('Put your QQQ holding in the first box.', '#expFund');
+    return;
+  }
+  if (!TICKER_RE.test(ticker)) {
+    expError('Enter a stock ticker, such as AAPL.', '#expTicker');
+    return;
+  }
+  if (!amount) {
+    expError('Enter how much you hold as a number, such as 5,000.', '#expAmount');
+    return;
+  }
+  const entry = { amount, unit: $('#expUnit').value };
+  const dollars = amountInDollars(entry, stockPrice(ticker));
+  if (dollars == null) {
+    expError(`This page has no price for ${ticker}. Enter its value in dollars instead.`, '#expUnit');
+    return;
+  }
+  const { positions } = state.portfolio;
+  if (!(ticker in positions) && Object.keys(positions).length >= MAX_POSITIONS) {
+    expError(`You can add up to ${MAX_POSITIONS} stocks.`, '#expTicker');
+    return;
+  }
+  positions[ticker] = entry;
+  savePortfolio();
+  renderExposure();
+  $('#expTicker').value = '';
+  $('#expAmount').value = '';
+  expError('');
+  $('#expTicker').focus();
+  $('#srStatus').textContent = `${ticker} set to ${fmtDollars(dollars)}.`;
+}
+
+function clearPortfolio() {
+  state.portfolio = { fund: null, positions: {} };
+  syncFundInputs();
+  expError('');
+  savePortfolio();
+  renderExposure();
+  $('#expFund').focus();
+}
+
+// The example is not saved, so it can't be mistaken for the visitor's own
+// figures on the next visit.
+function showExample() {
+  const usd = (amount) => ({ amount, unit: 'usd' });
+  state.portfolio = { fund: usd(10000), positions: { AAPL: usd(4000), NVDA: usd(3000) } };
+  syncFundInputs();
+  expError('');
+  renderExposure();
+  $('#expFund').focus();
+}
+
+function exposureSummary(x) {
+  const top = x.companies[0];
+  const parts = [];
+  if (top.direct) parts.push(`${fmtDollars(top.direct)} held directly`);
+  if (top.viaFund) parts.push(`${fmtDollars(top.viaFund)} inside QQQ`);
+  const sector = x.sectors.find((s) => s.name !== 'Outside QQQ' && s.name !== 'Cash and other');
+  const facts = [['Total entered', fmtDollars(x.total)]];
+  if (x.overlap) facts.push(['Your stocks that QQQ also holds', fmtDollars(x.overlap)]);
+  if (sector) facts.push(['Largest sector', `${sector.name}, ${sector.pct.toFixed(0)}%`]);
+  if (x.dayMove != null) {
+    const sign = x.dayMove < 0 ? '−' : '+';
+    facts.push(['Latest session', `${sign}${fmtDollars(Math.abs(x.dayMove))}`, classOf(x.dayMove)]);
+  }
+  return `<p class="exp-lead">Your largest holding is <strong>${escapeHtml(top.name)}</strong>,
+      <strong>${top.pct.toFixed(1)}%</strong> of the total: ${parts.join(' plus ')}.</p>
+    <div class="fund-stats">${facts.map(([k, v, cls]) => `<div class="fund-stat">
+      <div class="fk">${escapeHtml(k)}</div><div class="fv ${cls || ''}">${escapeHtml(v)}</div>
+    </div>`).join('')}</div>`;
+}
+
+function exposureRow(c, max) {
+  const width = (v) => ((v / max) * 100).toFixed(2);
+  return `<li class="exp-row">
+    <div class="nm"><strong>${escapeHtml(c.tickers.join(' / '))}</strong>
+      <span>${c.inFund ? escapeHtml(c.name) : 'not in QQQ'}</span></div>
+    <div class="track" aria-hidden="true">
+      ${c.direct ? `<div class="exp-direct" style="width:${width(c.direct)}%"></div>` : ''}
+      ${c.viaFund ? `<div class="exp-fund" style="width:${width(c.viaFund)}%"></div>` : ''}
+    </div>
+    <div class="pct"><strong>${c.pct.toFixed(1)}%</strong> ${fmtDollars(c.total)}
+      <span class="sr-only">: ${fmtDollars(c.direct)} direct, ${fmtDollars(c.viaFund)} through QQQ</span></div>
+  </li>`;
+}
+
+function renderExposure() {
+  const fund = amountInDollars(state.portfolio.fund, fundPrice()) || 0;
+  const held = Object.entries(state.portfolio.positions)
+    .map(([tk, entry]) => [tk, amountInDollars(entry, stockPrice(tk)), entry])
+    .sort((a, b) => b[1] - a[1]);
+  const positions = Object.fromEntries(held.filter(([, v]) => v != null));
+  const empty = !state.portfolio.fund && !held.length;
+  const noPrice = held.filter(([, v]) => v == null).map(([tk]) => tk);
+  if (state.portfolio.fund && !fund) noPrice.unshift('QQQ');
+  const leftOut = noPrice.length
+    ? `Left out because there is no price for the shares right now: ${noPrice.join(', ')}.` : '';
+  $('#expFields').disabled = false;
+  $('#expClear').hidden = empty;
+  $('#expPositions').innerHTML = held.map(([tk, v, entry]) => {
+    const value = v == null ? 'no price' : fmtDollars(v);
+    const text = entry.unit === 'shares'
+      ? `${entry.amount.toLocaleString('en-US')} shares, ${value}` : value;
+    return `
+    <button class="cmp-chip" type="button" data-tk="${escapeHtml(tk)}" data-focus="pos-${escapeHtml(tk)}"
+      aria-label="Remove ${escapeHtml(tk)}, ${text}">${escapeHtml(tk)} ${text}<span
+        class="cmp-x" aria-hidden="true">&times;</span></button>`;
+  }).join('');
+  if (empty) {
+    $('#expResult').innerHTML = `<p class="exp-empty">If you own QQQ and also own stocks like Apple or
+      NVIDIA, you hold them twice. Enter what you have to see the combined amounts.
+      <button type="button" class="btn btn-ghost" id="expExample" data-focus="exp-example">Show an example</button></p>`;
+    return;
+  }
+  if (!fund && !Object.keys(positions).length) {
+    $('#expResult').innerHTML = `<p class="exp-empty">${escapeHtml(leftOut)}</p>`;
+    return;
+  }
+  const x = portfolioExposure(state.holdings.holdings, fund, positions);
+  const rows = x.companies.slice(0, EXPOSURE_ROWS);
+  const others = x.companies.slice(EXPOSURE_ROWS);
+  const max = rows[0].total;
+  const notes = leftOut ? [leftOut] : [];
+  if (others.length) {
+    notes.push(`The other ${others.length} ${others.length === 1 ? 'company makes' : 'companies make'} up ${
+      others.reduce((s, c) => s + c.pct, 0).toFixed(1)}%.`);
+  }
+  if (x.noDayChange.length && x.dayMove != null) {
+    notes.push(`Latest session leaves out ${x.noDayChange.join(', ')}, which this page has no daily change for.`);
+  }
+  $('#expResult').innerHTML = `${exposureSummary(x)}
+    <div class="line-legend">
+      <span class="lg"><span class="swatch" style="background:var(--accent)"></span>Held directly</span>
+      <span class="lg"><span class="swatch" style="background:var(--blue)"></span>Through QQQ</span>
+    </div>
+    <ol class="exp-list">${rows.map((c) => exposureRow(c, max)).join('')}</ol>
+    <p class="exp-note">${escapeHtml(notes.join(' '))}</p>`;
+}
+
 /* ---------- fund concentration ---------- */
 // Per-month top-5 / top-10 weight concentration, derived from the same
 // monthly allocation history that drives each row's sparkline.
@@ -1133,6 +1361,7 @@ function renderAll() {
   renderCards();
   renderChanges();
   renderMovers();
+  renderExposure();
   renderTable();
   renderPerformance();
   renderConcentration();
@@ -1172,7 +1401,7 @@ async function loadData() {
       `(${KNOWN_SCHEMA}); some fields may not render.`
     );
   }
-  h.holdings.forEach((row, i) => { row.rank = i + 1; });
+  h.holdings.forEach((row, i) => { row.rank = i + 1; row.snapshotPrice = row.price; });
   // populate the sector filter and compare picker once
   if (!state.holdings) {
     const sectors = [...new Set(h.holdings.map((x) => x.sector))].sort();
@@ -1188,6 +1417,8 @@ async function loadData() {
       o.value = o.textContent = tk;
       cmpSel.appendChild(o);
     });
+    $('#expTickers').innerHTML = h.holdings.map((x) =>
+      `<option value="${escapeHtml(x.ticker)}">${escapeHtml(x.name)}</option>`).join('');
     const weightSel = $('#weightTicker');
     h.holdings.forEach((x) => {
       const o = document.createElement('option');
@@ -1479,6 +1710,28 @@ function wireEvents() {
     if (chip) focusHolding(chip.dataset.tk);
   });
 
+  $('#expFund').addEventListener('change', setFundAmount);
+  $('#expFundUnit').addEventListener('change', setFundAmount);
+  $('#expForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    // Enter in the QQQ box submits too; it only sets that amount.
+    if (document.activeElement === $('#expFund')) setFundAmount();
+    else addPosition();
+  });
+  $('#expClear').addEventListener('click', clearPortfolio);
+  $('#expResult').addEventListener('click', (e) => {
+    if (e.target.closest('#expExample')) showExample();
+  });
+  $('#expPositions').addEventListener('click', (e) => {
+    const chip = e.target.closest('.cmp-chip');
+    if (!chip) return;
+    delete state.portfolio.positions[chip.dataset.tk];
+    savePortfolio();
+    renderExposure();
+    $('#expTicker').focus();
+    $('#srStatus').textContent = `${chip.dataset.tk} removed.`;
+  });
+
   $('#compareAdd').addEventListener('change', (e) => {
     const tk = e.target.value;
     e.target.value = '';
@@ -1592,6 +1845,7 @@ function registerServiceWorker() {
 /* ---------- boot ---------- */
 (async function init() {
   loadWatchlist();
+  loadPortfolio();
   readLastVisit();
   wireEvents();
   wireChartTooltips();
